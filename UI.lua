@@ -3,7 +3,7 @@ local addonName, QT = ...
 local L = QT.L
 
 local WIDTH = 340
-local CONTENT_W = WIDTH - 44
+local PANEL_INSET, SCROLLBAR_W = 10, 20
 local RIGHT_W = 74   -- travel-time column
 local BAR_W = 36     -- progress bar
 local ICONS = QT.ICONS -- defined in Guide.lua
@@ -167,13 +167,13 @@ end)
 help:SetScript("OnLeave", GameTooltip_Hide)
 
 local scroll = CreateFrame("ScrollFrame", "QuestTriageScroll", frame, "UIPanelScrollFrameTemplate")
-scroll:SetPoint("TOPLEFT", 10, -30)
-scroll:SetPoint("BOTTOMRIGHT", -30, 10)
+scroll:SetPoint("TOPLEFT", PANEL_INSET, -30)
+scroll:SetPoint("BOTTOMRIGHT", -PANEL_INSET, 10)
 scroll.scrollBarHideable = true -- Blizzard's template hides the scrollbar while nothing scrolls
 scroll.ScrollBar:Hide() -- the template's OnLoad ran before the flag was set
 
 local content = CreateFrame("Frame", nil, scroll)
-content:SetSize(CONTENT_W, 10)
+content:SetSize(WIDTH - 2 * PANEL_INSET, 10)
 scroll:SetScrollChild(content)
 
 -- Abandoning asks first.
@@ -509,13 +509,36 @@ routeTrack:SetColorTexture(1, 1, 1, 0.08)
 local routeThumb = routeBar:CreateTexture(nil, "OVERLAY")
 routeThumb:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.6)
 
+-- Measure at full width first. Only wrapped text can grow when the
+-- scrollbar takes space. All other rows can reuse their measured height.
+local function measureRow(r,s,width,narrow)
+  r.rowWidth=s.half and math.floor((width-4)/2) or width
+  local textWidth=r.rowWidth-r.textSpace
+  r.text:SetWidth(textWidth)
+  if narrow and not r.wrap then return r.rowHeight end
+  local h=r.text:GetStringHeight()+2*r.inset
+  if s.style=="routeMore" then h=h+4 end
+  if s.style=="hero" then
+    if s.sub then
+      r.sub:SetWidth(textWidth)
+      h=h+r.sub:GetStringHeight()+3
+    end
+    if s.checklist or s.partyHint then
+      r.list:SetWidth(textWidth)
+      h=h+r.list:GetStringHeight()+4
+    end
+    h=math.max(h+10,44)
+  end
+  r.rowHeight=h
+  return h
+end
+
 local function layout(specs)
   local compact = QuestTriageDB.opts.compact
   local width = compact and 300 or WIDTH
-  local contentWidth = width - (compact and 22 or 44)
+  local contentWidth = width - 2 * PANEL_INSET
+  local maxHeight = UIParent:GetHeight() * 0.6
   frame:SetWidth(width)
-  content:SetWidth(contentWidth)
-  scroll:SetPoint("BOTTOMRIGHT", compact and -10 or -30, 10)
   local y = 0
   xpTrack:Hide()
   heroRow = nil
@@ -540,12 +563,10 @@ local function layout(specs)
     if not (s.step and routeFirst and (s.step < routeFirst or s.step > routeLast)) then visible[#visible + 1] = s end
   end
   specs = visible
-  local routeTop, routeBottom
   for i, s in ipairs(specs) do
     local st = STYLE[s.style] or STYLE.item
     local r = getRow(i)
-    local rowWidth=s.half and math.floor((contentWidth-4)/2) or contentWidth
-    if s.half~=2 then y = y + (i > 1 and st.gap or 0) end
+    r.gap = s.half~=2 and i>1 and st.gap or 0
     r.kind, r.data, r.tip, r.loc, r.pin = s.kind, s.data, s.tip, s.loc, s.pin or s.icon
     r.forecast, r.tripSummary = s.forecast, s.tripSummary
     r.questID, r.drop, r.yards, r.retry = s.questID, s.drop, s.yards or (s.loc and s.loc.yards), s.retry
@@ -578,21 +599,20 @@ local function layout(specs)
     r.text:SetTextColor(_G[st.font]:GetTextColor())
     r.text:ClearAllPoints()
     r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
-    r.text:SetWidth(rowWidth - left - rightW - 4)
+    r.textSpace,r.inset=left+rightW+4,inset
+    r.right:SetWidth(column)
+    if s.progress then r.bar:SetSize(barWidth,s.style=="crew" and 6 or 4) end
     r.text:SetJustifyH(s.half and "CENTER" or "LEFT")
-    r.text:SetWordWrap(isHero or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast)
+    r.wrap=isHero or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast
+    r.text:SetWordWrap(r.wrap)
     r.text:SetText(s.text)
-    local h = r.text:GetStringHeight() + 2 * inset
-    if s.style == "routeMore" then h = h + 4 end -- the plan card's bottom edge
 
     if isHero and s.sub then
       r.sub:ClearAllPoints()
       r.sub:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -3)
-      r.sub:SetWidth(contentWidth - left - rightW - 4)
       r.sub:SetWordWrap(true)
       r.sub:SetText(s.sub)
       r.sub:Show()
-      h = h + r.sub:GetStringHeight() + 3
     else
       r.sub:Hide()
     end
@@ -600,17 +620,33 @@ local function layout(specs)
     if isHero and (s.checklist or s.partyHint) then
       r.list:ClearAllPoints()
       r.list:SetPoint("TOPLEFT", r.sub:IsShown() and r.sub or r.text, "BOTTOMLEFT", 0, -4)
-      r.list:SetWidth(contentWidth - left - rightW - 4)
       local lines=s.checklist and table.concat(s.checklist, "\n")
       if s.partyHint then lines=(lines and lines.."\n" or "").."|cff84e5cb"..s.partyHint.."|r" end
       r.list:SetText(lines)
       r.list:Show()
-      h = h + r.list:GetStringHeight() + 4
     else
       r.list:Hide()
     end
-    if isHero then h = math.max(h + 10, 44) end
+    local h=measureRow(r,s,contentWidth)
+    y=y+r.gap+(s.half==1 and 0 or h)
+  end
 
+  -- Use the current rows, not the previous frame's scrollbar visibility.
+  -- Narrowing can add line wraps, so finish measuring before placing each row.
+  local overflow = not compact and y + 50 > maxHeight
+  local gutter = overflow and SCROLLBAR_W or 0
+  contentWidth = contentWidth - gutter
+  content:SetWidth(contentWidth)
+  scroll:SetPoint("BOTTOMRIGHT", -PANEL_INSET - gutter, 10)
+  local routeTop, routeBottom
+  y=0
+  for i,s in ipairs(specs) do
+    local r,st=rows[i],STYLE[s.style] or STYLE.item
+    local isHero,route=s.style=="hero",s.style=="routeStop"
+    local isHeader,isForecast=s.style=="header",s.style=="forecast"
+    local h=overflow and measureRow(r,s,contentWidth,true) or r.rowHeight
+    local rowWidth=r.rowWidth
+    y=y+r.gap
     if st.icon and r.icon:IsShown() then
       r.icon:SetPoint(isHero and "LEFT" or "TOPLEFT", st.x, isHero and 0 or -((h - st.icon) / 2))
     end
@@ -644,14 +680,12 @@ local function layout(specs)
     if s.done then r.text:SetTextColor(0.55, 0.55, 0.55)
     elseif s.current then r.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
     r.right:ClearAllPoints()
-    r.right:SetWidth(column)
     if s.style=="crew" and s.progress==1 then r.right:SetTextColor(0.55,1,0.89)
     else r.right:SetTextColor(QT.META_GRAY,QT.META_GRAY,QT.META_GRAY) end
     r.right:SetPoint("RIGHT", (route and routeWindow or s.style=="crew" or isHeader) and -8 or -2, 0) -- clear of the route's scrollbar
     if s.right then r.right:SetText(s.right); r.right:Show() else r.right:Hide() end
     if s.progress then
       r.bar:ClearAllPoints()
-      r.bar:SetSize(barWidth,s.style=="crew" and 6 or 4)
       if s.right then r.bar:SetPoint("RIGHT", r.right, "LEFT", -6, 0) else r.bar:SetPoint("RIGHT", -2, 0) end
       if s.style=="crew" then
         r.bar:SetStatusBarColor(0.33,0.9,0.77)
@@ -732,7 +766,8 @@ local function layout(specs)
   end
   content:SetHeight(compact and y or y + 10)
   -- Grow with the content, up to 60% of the screen; scroll after that.
-  frame:SetHeight(compact and math.max(90, y + 40) or math.min(y + 50, UIParent:GetHeight() * 0.6))
+  frame:SetHeight(compact and math.max(90, y + 40) or math.min(y + 50, maxHeight))
+  if not overflow and scroll:GetVerticalScroll()>0 then scroll:SetVerticalScroll(0) end
 end
 
 -- Layout-only changes reuse the last complete snapshot. An in-flight search

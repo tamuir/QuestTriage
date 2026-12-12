@@ -318,7 +318,7 @@ local function checkLayout(size,compact)
       end
     end
     assert(left and right and left.y==right.y and left.x+left.width+4==right.x)
-    assert(right.x+right.width==(compact and 278 or 296))
+    assert(right.x+right.width==p.env.QuestTriageFrame.width-20,"party buttons left an empty right gutter")
     left:OnClick("LeftButton")
   end
   p.qt.PartyClick({op="fold"})
@@ -334,6 +334,74 @@ end
 for size=2,5 do
   checkLayout(size,true)
   checkLayout(size,false)
+end
+
+-- A three-person missing-quest preview should use the full panel until
+-- the measured rows exceed the height cap, including wrapped help text.
+do
+  local g=party(1)
+  local p=g.members[1]
+  g:roster()
+  local qt,env=p.qt,p.env
+  env.QuestTriageDB.opts.compact=false
+  local frame,scroll=env.QuestTriageFrame,env.QuestTriageScroll
+  qt.lastQuests={}
+  qt.lastSpecs={{style="hero",text="Hand in",sub="Home",loc=at(0)},
+    {style="routeStop",text="Return",right="+250 XP"},
+    {style="forecast",text="Level",forecast={cap=400,earned=40,needed=360,turnin={xp=250}}},
+    {style="item",text="Quest",right="Here",progress=0.6}}
+  qt.Render=function() error("resizing the panel restarted the planner") end
+  qt.PartyCommand("party demo 3 4")
+  local hero
+  for _,button in ipairs(env.buttons) do
+    if button:IsShown() and rawget(button,"text") and button.text.label=="Hand in" then hero=button end
+  end
+  assert(hero)
+  local function check(width,inset)
+    assert(scroll.child.width==width and scroll.rightInset==inset)
+    assert(frame.width==10+width+inset)
+    for _,b in ipairs(env.buttons) do
+      if b:IsShown() and rawget(b,"text") then
+        if b.kind=="party" and (b.data.op=="next" or b.data.op=="stop") then
+          assert(b.width*2+4==width)
+        else
+          assert(b.width==width,b.text.label)
+        end
+      end
+    end
+  end
+  check(320,10)
+  local fullText=hero.text.width
+  hero.sub.GetStringHeight=function(self) return self.width<fullText and 36 or 24 end
+  qt.RefreshPartyRows()
+  local fullHeight=frame.height
+  local screen=math.ceil(fullHeight/0.6)
+  env.UIParent.GetHeight=function() return screen end
+  qt.RefreshPartyRows()
+  check(320,10)
+  screen=screen-2
+  qt.RefreshPartyRows()
+  check(300,30)
+  assert(frame.height==screen*0.6 and hero.text.width==fullText-20)
+  assert(scroll.child.height==fullHeight-40+12,"scroll range ignored newly wrapped text")
+  -- It fits at full width, but would still overflow at last frame's width.
+  screen=screen+2
+  qt.RefreshPartyRows()
+  check(320,10)
+  assert(frame.height==fullHeight)
+  screen=screen-2
+  qt.RefreshPartyRows()
+  check(300,30)
+  scroll:SetVerticalScroll(12)
+  qt.PartyClick({op="fold"})
+  check(320,10)
+  assert(scroll:GetVerticalScroll()==0 and hero.sub.width==fullText)
+  qt.PartyClick({op="fold"})
+  check(300,30)
+  env.QuestTriageDB.opts.compact=true
+  qt.RefreshPartyRows()
+  check(280,10)
+  assert(g.sent==0)
 end
 
 -- Live preview follows real credits, keeps demo credits local and never enters transport.
