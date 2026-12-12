@@ -148,7 +148,7 @@ local rows = QT.BuildRows(QT.Triage({}, player), player, {}, {}, QT.PickupGroups
 assert(rows[1].style == "hero" and rows[1].text == "Pick up P1 from G1" and rows[1].sub:find("<1 min"))
 assert(not has(rows, "^%[12%] P1"), "the Next step isn't listed again")
 assert(rows[1].skips[1].questID == 101 and has(rows, "^%[12%] P2").skips[1].questID == 102, "every pickup row can be skipped")
-assert(count(rows, "^%[12%] P") == 3 and has(rows, "%+2 more") and has(rows, "%[%+%] Pick up").right == "5")
+assert(count(rows, "^%[12%] P") == 3 and has(rows, "%+2 more") and has(rows, "Pick up|r").right == "5" and has(rows, "Pick up|r").folded)
 
 -- "Do now": top 5, grouped by the objective's zone, "(you are here)" on yours, nearest first.
 local log = {}
@@ -161,15 +161,17 @@ rows = QT.BuildRows(tb, player, {}, { style = "single" })
 assert(rows[1].text == "Go do Here1")
 assert(has(rows, "Durotar  %(you are here%)").style == "zone" and has(rows, "^The Barrens").style == "zone")
 assert(count(rows, "^%[12%]") == 5 and has(rows, "%+1 more"), "5 shown, Next excluded, 1 more")
-assert(has(rows, "Save for later").text:find("%[%+%]") and not has(rows, "^%[20%]"), "Later starts folded")
-assert(has(rows, "Drop").text:find("%[%+%]") and not has(rows, "^%[3%]"), "Drop starts folded")
+assert(has(rows, "Save for later").folded and not has(rows, "^%[20%]"), "Later starts folded")
+assert(has(rows, "Drop").folded and not has(rows, "^%[3%]"), "Drop starts folded")
 rows = QT.BuildRows(tb, player, {}, { style = "single", expanded = { now = true, later = true, drop = true } })
+assert(has(rows, "Save for later").folded==false and has(rows, "Drop").folded==false)
 assert(count(rows, "^%[12%]") == 6 and has(rows, "at level 18") and has(rows, "^%[3%] Old  .*grey"))
 for _, x in ipairs(rows) do assert(not x.text:find("\n"), "one line per row") end
 -- Progress shows as a bar value, not text.
 local prog = QT.BuildRows(QT.Triage({ q{ title = "X", level = 12, questID = 1, loc = at(10, 0) },
   q{ title = "Y", level = 12, questID = 2, loc = at(900, 0), objectives = { { text = "3/12 Head", have = 3, need = 12 } } } }, player),
   player, {}, { style = "single" })
+assert(has(prog, "Do now").folded==nil, "no minus sign on a static heading")
 local yRow = has(prog, "^%[12%] Y")
 assert(yRow.progress == 0.25 and not yRow.text:find("3/12"))
 

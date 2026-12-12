@@ -1124,9 +1124,9 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     local foldable = limit ~= nil and #items > limit
     local open = foldable and expanded[id] or not foldable
     local shown = open and #items or limit
-    local mark = foldable and (open and "[-] " or "[+] ") or ""
-    add({ style = "header", text = colored(color, mark .. label), right = tostring(#items),
-      kind = foldable and "toggle" or nil, data = id })
+    local toggle = foldable and "toggle" or nil
+    add({ style = "header", text = colored(color, label), right = tostring(#items), folded = toggle and not open,
+      kind = toggle, data = id })
     -- A zone heading is only shown together with its first visible quest.
     local count, zone = 0, nil
     for _, it in ipairs(items) do

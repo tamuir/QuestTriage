@@ -92,7 +92,8 @@ local function needsRow(rows,q,me,members,count,d)
   local current=view.detailID==q.questID and math.min(view.detailPage,pages)
   local tip={L["Remaining by objective"]}
   for _,line in ipairs(lines) do tip[#tip+1]=line end
-  action(rows,(current and "[-] " or "[+] ")..L["Still working · %d"]:format(count),"needs",q.questID,tip)
+  action(rows,L["Still working · %d"]:format(count),"needs",q.questID,tip)
+  rows[#rows].folded=not current
   rows[#rows].right=current and pages>1 and current.."/"..pages or L["Objectives"]
   if not current then rows[#rows].data.page=1; return true end
   for i=(current-1)*3+1,math.min(current*3,#lines) do
@@ -263,9 +264,9 @@ local function liveRows(d,quests,plan)
   local q=changed or current or planned or first or list[1]
   if d.cycle and current then q=list[current.index%#list+1] end
   d.cycle=nil
-  action(rows,(previewFolded(d) and "[+] " or "[-] ")..L["Live preview"],"fold",nil,
+  action(rows,L["Live preview"],"fold",nil,
     {L["Your real progress with simulated teammates."]})
-  rows[1].style="header"
+  rows[1].style,rows[1].folded="header",previewFolded(d) or false
   if q then
     if d.id~=q.id then d.id,d.credit=q.id,0 end
     d.prior=q.me
@@ -277,7 +278,7 @@ local function liveRows(d,quests,plan)
       peers[i]={active=true,online=true,name=names[i],near=true,log={[q.id]=progress}}
     end
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
-    if previewFolded(d) then
+    if rows[1].folded then
       readiness(rows[1],q.quest,q.me,peers)
       return rows
     end
@@ -298,7 +299,7 @@ local function liveRows(d,quests,plan)
     end
   else
     d.id=nil
-    if previewFolded(d) then return rows end
+    if rows[1].folded then return rows end
     rows[#rows+1]={style="note",text=L["Accept a quest with a tracked objective."]}
   end
   local split=rows[#rows].half
@@ -405,9 +406,9 @@ function QT.PartyRows(quests,plan)
   if not d and active==0 and not QT.HasPartyPeer() then return end
   local rows={}
   if d then
-    action(rows,(previewFolded(d) and "[+] " or "[-] ")..L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
-    rows[1].style,rows[1].right="header",d.scene.."/"..#scenes
-    if previewFolded(d) then return rows end
+    action(rows,L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
+    rows[1].style,rows[1].right,rows[1].folded="header",d.scene.."/"..#scenes,previewFolded(d) or false
+    if rows[1].folded then return rows end
     rows[2]={style="zone",text=d.title,tip={d.title,scenes[d.scene]}}
   end
   local first=plan and plan.steps[1]
@@ -425,9 +426,9 @@ function QT.PartyRows(quests,plan)
     local closed=folded
     if QuestTriageDB.opts.compact then closed=compactFolded end
     if closed==nil then closed=not attention end
-    action(rows,(closed and "[+] " or "[-] ")..modes[mode],"fold",not closed,
+    action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
-    rows[1].style,rows[1].right="header",label
+    rows[1].style,rows[1].right,rows[1].folded="header",label,closed
     if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
     if closed then
       local id=(waiting and focus) or selected or focus

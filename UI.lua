@@ -319,12 +319,14 @@ local function onRowClick(row, button)
     end
   elseif row.kind == "bags" then
     OpenAllBags() -- using the item for you would need a secure button; you right-click it
-  elseif row.kind == "routeToggle" then
-    routeOpen, routeOffset = not routeOpen, nil
-    QT.Render()
-  elseif row.kind == "toggle" then
-    QuestTriageDB.expanded[row.data] = not QuestTriageDB.expanded[row.data]
-    QT.Render()
+  elseif row.kind == "routeToggle" or row.kind == "toggle" then
+    if row.kind=="routeToggle" then
+      routeOpen,routeOffset=not routeOpen,nil
+    else
+      QuestTriageDB.expanded[row.data]=not QuestTriageDB.expanded[row.data]
+    end
+    -- Use the same snapshot as the compact button, even during a search.
+    if redrawPanel then redrawPanel() else QT.Render() end
   end
 end
 
@@ -430,6 +432,7 @@ local function getRow(i)
   if r then return r end
   r = CreateFrame("Button", nil, content)
   r:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  r.mark=false
   r.bg = r:CreateTexture(nil, "BACKGROUND")
   r.bg:SetAllPoints()
   r.accent = r:CreateTexture(nil, "BORDER")
@@ -595,6 +598,28 @@ local function measureRow(r,s,width,narrow)
   return h
 end
 
+-- Two short strokes leave the heading aligned in both states. Allocate
+-- them only on buttons that actually host a collapsible section.
+local function foldMark(r,folded,left,ink)
+  if folded==nil then
+    if r.mark then r.mark:Hide(); r.plus:Hide() end
+    return left
+  end
+  if not r.mark then
+    r.mark=r:CreateTexture(nil,"ARTWORK")
+    r.plus=r:CreateTexture(nil,"ARTWORK")
+    r.mark:SetSize(9,1)
+    r.plus:SetSize(1,9)
+    r.plus:SetPoint("CENTER",r.mark,"CENTER")
+  end
+  r.mark:SetPoint("LEFT",left,0)
+  r.mark:SetColorTexture(ink[1],ink[2],ink[3],1)
+  r.plus:SetColorTexture(ink[1],ink[2],ink[3],1)
+  r.mark:Show()
+  r.plus:SetShown(folded)
+  return left+15
+end
+
 local function layout(specs)
   local compact = QuestTriageDB.opts.compact
   local width = compact and 300 or WIDTH
@@ -612,11 +637,12 @@ local function layout(specs)
       routeSize = routeOpen and ROUTE_OPEN or ROUTE_FOLDED
       routeFirst, routeLast, routeMax = QT.RouteWindow(s.total, s.doneCount, routeSize, routeOpen and routeOffset or nil)
       local hidden = s.total - (routeLast - routeFirst + 1)
-      local label = routeOpen and s.total > ROUTE_FOLDED and ("[-]" .. (routeMax > 0 and (" " .. L["Stops %d–%d of %d"]:format(routeFirst, routeLast, s.total)) or ""))
-        or hidden > 0 and L["+%d more"]:format(hidden)
+      local label = routeOpen and routeMax>0 and L["Stops %d–%d of %d"]:format(routeFirst, routeLast, s.total)
+        or hidden > 0 and L["%d more"]:format(hidden)
       s.text = (label and (label .. "  ·  ") or "") .. s.title
       s.rail = routeLast < s.total
       s.kind = s.total > ROUTE_FOLDED and "routeToggle" or nil
+      s.folded=s.kind and not routeOpen
     end
   end
   routeWindow = routeOpen and routeMax and routeMax > 0 and { first = routeFirst, max = routeMax } or nil
@@ -635,7 +661,7 @@ local function layout(specs)
     r.pinQuestID, r.thenLoc, r.thenTitle = s.pinQuestID, s.thenLoc, s.thenTitle
     r.saved, r.qlevel, r.hearth, r.skips = s.saved, s.qlevel, s.hearth, s.skips
 
-    local left = st.x
+    local left = foldMark(r,s.folded,st.x,s.kind=="party" and INK.mint or INK.soft)
     if st.icon then
       r.icon:ClearAllPoints()
       r.icon:SetSize(st.icon, st.icon)

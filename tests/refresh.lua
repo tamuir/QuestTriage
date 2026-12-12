@@ -156,9 +156,9 @@ local function checkPreview(command)
     local specs=ns.lastSpecs
     assert(panel.width==300 and specs.partyCount==1 and not specs.fightIndex)
     local head=specs[specs.partyStart]
-    assert(head.data.op=="fold")
+    assert(head.data.op=="fold" and head.folded==true)
     ns.PartyClick(head.data)
-    assert(specs.partyCount==count)
+    assert(specs.partyCount==count and specs[specs.partyStart].folded==false)
     setting:SetValue(false)
     assert(panel.width==340 and ns.lastSpecs.partyCount==count and ns.partyDemo==demo)
   end
@@ -224,7 +224,7 @@ do
     {style="hero",text="Hand in Forest",caption="HAND IN",headline="Forest",sub="+250 XP"},
     {style="routeStop",text="Druid",current=true,num=1},
     {style="routeStop",text="Next village",num=2,last=true},
-    {style="header",kind="party",text="Party"},
+    {style="header",kind="party",text="Party",folded=true},
     {style="crew",text="Scout",progress=0.4,right="2/5"},
   }
   ns.RefreshPartyRows()
@@ -235,13 +235,52 @@ do
   same(nextStop.bg.tint,ns.PANEL_SURFACE.route)
   same(header.text.ink,ns.PANEL_INK.mint)
   same(member.bar.fill,ns.PANEL_INK.mint)
+  assert(header.mark:IsShown() and header.plus:IsShown())
+  ns.lastSpecs[4].folded=false
+  ns.RefreshPartyRows()
+  assert(header.mark:IsShown() and not header.plus:IsShown())
   local height=hero.height
   ns.lastSpecs={{style="hero",text="Travel",sub="Follow the road"}}
   for i=2,5 do ns.lastSpecs[i]={style="item",text="Other"} end
   ns.RefreshPartyRows()
+  assert(not header.mark:IsShown() and not header.plus:IsShown())
   assert(hero==button("Travel") and not hero.caption:IsShown() and hero.height<height)
   for _,r in ipairs({stop,nextStop,header,member}) do
     assert(not r.bg:IsShown() and not r.accent:IsShown() and not r.bar:IsShown())
     same(r.text.ink,ns.PANEL_INK.main)
   end
+end
+
+-- Opening either the route or a quest section updates the existing panel
+-- immediately, without scheduling a planner pass.
+do
+  local before,build=runs,ns.BuildRows
+  env.IsShiftKeyDown=function() return false end
+  ns.BuildRows=function(_,_,_,opts)
+    local specs={{style="hero",text="Travel"}}
+    for i=1,5 do
+      specs[#specs+1]={style="routeStop",num=i,text="Stop "..i,step=i,current=i==1}
+    end
+    specs[#specs+1]={style="routeMore",title="Journey",total=5,doneCount=0}
+    specs[#specs+1]={style="header",text="Quests",kind="toggle",data="now",folded=not opts.expanded.now}
+    return specs
+  end
+  local function click(kind,folded)
+    for _,b in ipairs(env.buttons) do
+      if b:IsShown() and b.kind==kind then
+        assert(b.mark:IsShown() and b.plus:IsShown()==folded)
+        b:OnClick("LeftButton")
+        assert(runs==before and #queue==0)
+        return
+      end
+    end
+    error("missing "..kind)
+  end
+  ns.lastSpecs=ns.BuildRows(nil,nil,nil,{expanded={}})
+  ns.RefreshPartyRows()
+  click("routeToggle",true)
+  click("toggle",true)
+  click("routeToggle",false)
+  click("toggle",false)
+  ns.BuildRows=build
 end
