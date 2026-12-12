@@ -45,7 +45,7 @@ local function party(size)
         IsInGroup=function() return #p.others>0 end, IsInRaid=function() return group.raid end,
         GetNumSubgroupMembers=function() return #p.others end,
         UnitFullName=function(token) local u=unit(token); if u then return u.name,u.realm end end,
-        UnitIsGroupLeader=function(token) return unit(token)==group.leader end,
+        UnitIsGroupLeader=function(token) return (token=="player" and p or unit(token))==group.leader end,
         UnitInRange=function(token) return not unit(token).far,true end,
         InCombatLockdown=function() return p.combat end, issecretvalue=function(v) return v=="SECRET" end,
         StaticPopup_Show=function(id) p.prompts=p.prompts+1; p.popup=id end,
@@ -494,6 +494,46 @@ do
   b.db.partyMode="leader"
   assert(pick().seconds==plan.seconds)
 end
+-- Separated participants derive the same landmark without exchanging any
+-- positions. An unconfirmed range, an ambiguous camp or expired focus is unsafe.
+for size=2,5 do
+  local g=party(size)
+  local leader=g.members[1]
+  local camp={1429,57,48,"Camp"}
+  local npc={1429,44,36,"Deputy"}
+  local log={{questID=101,title="Hunt",isComplete=true}}
+  g:roster()
+  for _,p in ipairs(g.members) do
+    p:answer(true)
+    p.qt.RouteQuests[101]={camps={camp},finish=npc,title="Hunt"}
+    p.far=true
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p:report(101,p==leader and 1 or 0) end
+  g:flush()
+  local sent=g.sent
+  for _,p in ipairs(g.members) do
+    local members=p.qt.PartyMembers()
+    local mine=p==leader and {{questID=101,title="Hunt"}} or log
+    assert(p.qt.MeetingPoint(mine,members).spot==camp)
+    p.qt.RouteQuests[101].camps[2]=npc
+    assert(not p.qt.MeetingPoint(mine,members))
+    p.qt.RouteQuests[101].camps[2]=nil
+    assert(not p.qt.MeetingPoint({},members))
+    p.db.partyMode="independent"
+    assert(not p.qt.MeetingPoint(mine,members))
+    p.db.partyMode="together"
+    for _,m in ipairs(members) do m.near=nil end
+    assert(not p.qt.MeetingPoint(mine,members))
+  end
+  assert(g.sent==sent)
+  g.now=g.now+11
+  leader:report(101,0); g:flush()
+  for _,p in ipairs(g.members) do assert(p.qt.MeetingPoint(log,p.qt.PartyMembers()).spot==npc) end
+  g.now=g.now+31
+  assert(not leader.qt.MeetingPoint(log,leader.qt.PartyMembers()))
+end
+
 -- The Next card must intercept travel before a shared hand-in. Solo,
 -- independent and out-of-range players must not be held.
 do

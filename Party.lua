@@ -6,6 +6,7 @@ local replies, retryHello = {}, false
 local skipped, lastRequest, lastResponse, leavePending
 local heard, dirty, roster = {}, true, {}
 local lastBind,bindSent
+local reportedFocus,reportedAt
 local function restricted()
   return InCombatLockdown() or C_ChatInfo.InChatMessagingLockdown()
     or (C_ChatInfo.AreOutgoingAddonChatMessagesRestricted and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted())
@@ -18,6 +19,7 @@ function QT.ResetPartyPlan()
   QT.ResetPartyView()
   QT.catchTarget,QT.catchUp=nil,nil
   lastBind,bindSent=nil,nil
+  reportedFocus,reportedAt=nil,nil
   QT.ResetPartySync()
 end
 
@@ -84,6 +86,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   if not next(members) then
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
+    reportedFocus,reportedAt=nil,nil
     QT.ResetPartyView()
     lastResponse,lastRequest=nil,nil
     lastBind,bindSent=nil,nil
@@ -342,6 +345,41 @@ function QT.PeerProgress(m,id)
   if m.id==id and m.left and m.left>=0 then return {left=m.left,ready=m.left==0,counts={}} end
 end
 
+-- Derive a common landmark from the same focus and quest reports on each
+-- client. Do not send positions or infer which of several camps is in use.
+function QT.MeetingPoint(quests,members)
+  if QT.partyDemo or not members or QT.PartyMode()=="independent" then return end
+  local separated,focus=false,nil
+  for _,m in ipairs(members) do
+    if m.active and m.near==false then separated=true end
+    if m.leader and m.active then focus=m.id end
+  end
+  if not separated then return end
+  local leader=UnitIsGroupLeader("player")
+  if issecretvalue(leader) then return end
+  if leader and reportedAt and GetTime()-reportedAt<30 then focus=reportedFocus end
+  local catalog=focus and QT.RouteQuests[focus]
+  if not catalog then return end
+  local mine
+  for _,q in ipairs(quests or {}) do
+    if q.questID==focus then mine=q; break end
+  end
+  if not mine or mine.isFailed then return end
+  local ready=mine.isComplete
+  for _,m in ipairs(members) do
+    if m.active then
+      local p=QT.PeerProgress(m,focus)
+      if not p then return end
+      ready=ready and p.ready
+    end
+  end
+  local spot
+  if ready then spot=catalog.finish
+  elseif catalog.camps and #catalog.camps==1 then spot=catalog.camps[1] end
+  if not spot or not spot[4] then return end
+  return {id=focus,spot=spot,title=mine.title or catalog.title,ready=ready}
+end
+
 -- Shared by the real planner and the isolated preview. Only confirmed nearby
 -- participants can hold a hand-in. A missing report is never a ready vote.
 function QT.PartyAdvice(id,me,members)
@@ -430,6 +468,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   end
   if not next(heard) or GetTime()-lastSent<10 then return end
   lastSent=GetTime()
+  reportedFocus,reportedAt=id,lastSent
   C_ChatInfo.SendAddonMessage("QTLevel1","Q:"..(id or 0)..":"..left,"PARTY")
   -- Peers need a recently confirmed, affordable departure near the group.
   local routes=QuestTriageCharDB.travel.routes
