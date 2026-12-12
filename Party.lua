@@ -440,7 +440,7 @@ function QT.PartyNeeds(q,me,members,nearbyOnly)
   local objectives=q and q.objectives
   if not objectives or #objectives==0 or #objectives>8 then return end
   local groups={}
-  local function record(name,p)
+  local function record(name,p,mine)
     if not p or p.ready then return true end
     if not p.counts or #p.counts~=#objectives then return false end
     local any=false
@@ -456,18 +456,35 @@ function QT.PartyNeeds(q,me,members,nearbyOnly)
           group={label=label,index=i}
           groups[i]=group
         end
+        if mine then group.mine=true end
         group[#group+1]=name.." ("..left..")"
         any=true
       end
     end
     return any
   end
-  if not nearbyOnly and not record(L["You"],me) then return end
+  if not record(L["You"],me,true) then return end
   for _,m in ipairs(members) do
     if m.active and (not nearbyOnly or m.near) then
       local p=QT.PeerProgress(m,q.questID)
       if not record(m.name:match("^[^-]+"),p) then return end
     end
+  end
+  -- While still questing, pick only work that the player and a confirmed
+  -- nearby teammate both need. Leave the complete breakdown for the panel.
+  if nearbyOnly and me and not me.ready then
+    local best
+    for _,group in pairs(groups) do
+      if group.mine and #group>1 and (not best or #group>#best or #group==#best and group.index<best.index) then
+        best=group
+      end
+    end
+    if best then
+      local line=best.label.." · "..best[1]..", "..best[2]
+      if #best>2 then line=line.." · "..L["+%d more"]:format(#best-2) end
+      return {line}
+    end
+    return
   end
   local ordered={}
   for _,group in pairs(groups) do ordered[#ordered+1]=group end
@@ -508,6 +525,10 @@ function QT.PartyAdvice(id,me,members,quest)
     if me.ready then return L["Everyone is ready."] end
     if near>0 then return L["Your party is ready · %d left for you"]:format(me.left) end
   elseif near>0 and not me.ready then
+    if #pending>0 then
+      local lines=QT.PartyNeeds(quest,me,members,true)
+      if lines then return L["Remaining · %s"]:format(lines[1]) end
+    end
     return L["Working together · %d nearby"]:format(near)
   end
 end

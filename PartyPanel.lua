@@ -278,6 +278,8 @@ local function liveRows(d,quests,plan)
       peers[i]={active=true,online=true,name=names[i],near=true,log={[q.id]=progress}}
     end
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
+    local hint,wait=QT.PartyAdvice(q.id,q.me,peers,q.quest)
+    if hint then d.hint=wait and L["Help your party · %s"]:format(hint) or hint end
     if rows[1].folded then
       readiness(rows[1],q.quest,q.me,peers)
       return rows
@@ -287,10 +289,8 @@ local function liveRows(d,quests,plan)
     else rows[#rows+1]={style="zone",text=q.title} end
     rows[#rows+1]=memberRow(L["You"],q.me)
     for _,m in ipairs(peers) do rows[#rows+1]=memberRow(m.name,m.log[q.id]) end
-    local hint,wait=QT.PartyAdvice(q.id,q.me,peers,q.quest)
     if ready<d.size then needsRow(rows,q.quest,q.me,peers,d.size-ready,d) end
     if hint then
-      d.hint=wait and L["Help your party · %s"]:format(hint) or hint
       rows[#rows+1]={style="note",text=d.hint,tip={q.title,hint},previewHint=true}
     end
     if ready-(q.me.ready and 1 or 0)<#peers then

@@ -437,6 +437,7 @@ for size=2,5 do
   if size>=3 then assert(qt.lastSpecs[6].right=="3/5") end
   qt.PartyClick(qt.lastSpecs[2].data)
   assert(qt.lastSpecs.partyCount==1)
+  assert(qt.partyDemo.hint:find("Arwyn") and qt.partyDemo.hint:find(size==2 and "Pelts" or "Tusks"))
   local tip=table.concat(qt.lastSpecs[2].tip," ")
   assert(tip:find("Pelts") and tip:find("Tusks") and tip:find("Arwyn"))
   qt.PartyClick(qt.lastSpecs[2].data)
@@ -1136,6 +1137,26 @@ do
   end
   d.far=true
   report(b,6,2); report(c,7,3); report(d,2,1)
+  -- Before the turn-in, recommend only an objective the player still
+  -- needs. The hint must not insert a wait or change the planned stop.
+  local function work(x,y)
+    local step={icon="objective",text="Hunt",questID=456}
+    local trip={jobs={{id=456}},steps={step}}
+    a.qt.UpdatePartyPlan(trip,{hunt(x,y)},a.qt.ReadTravel(at(0)))
+    assert(#trip.steps==1 and trip.steps[1]==step)
+    return trip.partyHint
+  end
+  local shared=work(3,3)
+  assert(shared=="Remaining · Young Thistle Boar · You (1), Player2 (2) · +1 more",shared)
+  local sent=g.sent
+  assert(work(3,4)=="Remaining · Young Nightsaber slain · You (4), Player2 (1)")
+  b.far=true
+  assert(not work(3,4):find("Young"),"no nearby shared target")
+  b.far=false
+  a.db.partyMode="independent"
+  assert(not work(3,3))
+  a.db.partyMode="together"
+  assert(g.sent==sent)
   local p=plan()
   local first=p.steps[1]
   assert(first.key=="wait:456" and first.reason:find("Young Thistle Boar"),first.reason)
