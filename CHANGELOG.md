@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- The panel uses equal side margins when its contents fit. Quest rows, progress bars and party controls reclaim the space reserved for the scrollbar as soon as it disappears.
+
 - Click **Still working** for remaining counts by objective, or hover the folded party heading. Labels come from your quest log and require no extra messages.
 - Before leaving for a shared hand-in, the Next card checks each quest at that stop and highlights the objective needed by the largest number of nearby teammates. Try it solo with `/questtriage party demo 3 2`.
 
