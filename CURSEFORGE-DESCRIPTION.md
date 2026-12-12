@@ -128,11 +128,15 @@ Open Options → Quest Triage → Plan with your party. Characters that enabled 
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
 - **Independent** shows progress while keeping your own route and travel options.
 
-The Next card shows when the group is ready and when someone needs help before a flight or hand-in. Switching to compact folds party details and returns to the top. Click the party heading to reopen just that section. Your expanded panel remembers its own view. Hover the heading to see individual counts when everyone has reported the current quest.
+Before you leave, the Next card checks consecutive hand-ins at the same stop. If a nearby teammate still needs help, it puts the objective needed by the largest number of nearby teammates first. The number beside each name is how many that player still needs. Hover the card for other objectives. **Continue anyway** skips the reminder for this stop.
+
+Click **Still working** to see remaining counts grouped by objective, three objectives per page. This view includes you and synced teammates, even if they are far away. The labels come from your own quest log. If the labels are unavailable or the objective requirements differ, the panel falls back to player totals. This feature sends no extra messages.
+
+Switching to compact folds party details and returns to the top. Hover the party heading to see player counts and outstanding objectives. Click the heading to reopen just that section. Your expanded panel remembers its own view.
 
 The **?** tooltip and `/questtriage party status` show your session's hand-ins and quest XP while synced, including how many of those quests were still in a teammate's reported log. These totals stay in memory and reset on reload.
 
-**Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress. Click a quest from your log to inspect it. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility. **Continue anyway** skips a help reminder for the current stop.
+**Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress. Click a quest from your log to inspect it. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility.
 
 Closing the panel keeps objective progress in sync and withdraws your current route and flight suggestions. Combat, raids and chat restrictions pause outgoing updates. After a reload, the addon requests fresh progress. If only part of a quest log arrives, the group can request a replacement automatically. Until then, the panel uses the last complete report for up to 50 seconds from receipt. Use `/questtriage party resync` to request an update manually.
 
@@ -145,6 +149,8 @@ When a leader is ahead on a catalog quest, **Catch up** offers a route to an eli
 Click to replace your Quest Triage marker with a temporary map and minimap pin. Each person chooses whether to pin it. It leaves Blizzard's tracking alone and sends no coordinates. Right-click the marker to dismiss it. It also clears on arrival or when the meeting no longer applies.
 
 **Live preview** follows your actual quest counts with fictional teammates. As you earn credit, some simulated players move ahead and others lag behind. **Teammates +1** advances only their simulated progress. If the preview matches your current Next quest, the card labels the simulated advice. Your route and real quest log stay unchanged. The live preview pauses in combat and ends when you group or type `/questtriage party stop`.
+
+Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
 The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. In scenarios 2, 4, 5 and 10, try helping a teammate, practicing quest sharing, regrouping and catching up. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 

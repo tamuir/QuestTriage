@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Click **Still working** for remaining counts by objective, or hover the folded party heading. Labels come from your quest log and require no extra messages.
+- Before leaving for a shared hand-in, the Next card checks each quest at that stop and highlights the objective needed by the largest number of nearby teammates. Try it solo with `/questtriage party demo 3 2`.
+
 - Power Leveling points to the objective inside a quest area and includes the walk back in its estimate. The Next card shows the target, single-objective count and distance.
 - Two nearby quests can share a return trip to the same NPC, including quests with multiple objective stops. The planner checks whether to pick up one or both before leaving and respects available quest log space.
 - Removed duplicate single pickups and cross-continent suggestions from the Power Leveling pickup list.
