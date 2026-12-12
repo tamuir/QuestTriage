@@ -432,3 +432,8 @@ L["Your real progress with simulated teammates."] = "Dein echter Fortschritt mit
 L["Teammates +1"] = "Gruppe +1"
 L["Advances simulated players only."] = "Nur simulierte Spieler erhalten Fortschritt."
 L["Accept a quest with a tracked objective."] = "Nimm eine Quest mit einem verfolgten Ziel an."
+
+L["Party quests"] = "Gruppenquests"
+L["Not in your visible log"] = "Nicht in deinem sichtbaren Log"
+L["Next page"] = "Nächste Seite"
+L["Back"] = "Zurück"

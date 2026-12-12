@@ -399,6 +399,42 @@ do
   assert(not a.qt.PartyMembers()[2].active)
 end
 
+-- Party quest overview sorts by participation, distinguishes unknown from
+-- missing, and can only share after a separate click on a local quest.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=a.qt
+  local log={{questID=101,title="Shared",isComplete=true},{questID=102,title="Mine"}}
+  b.qt.lastQuests={{questID=101},{questID=104},{questID=105},{questID=106}}
+  c.qt.lastQuests={{questID=101,isComplete=true},{questID=103}}
+  b.qt.PartyTick(); c.qt.PartyTick(); g:flush()
+  local offered
+  a.env.QuestUtil={ShareQuest=function(id) offered=id end}
+  a.env.C_QuestLog.IsPushableQuest=function(id) return id==102 end
+  a.env.C_QuestLog.GetLogIndexForQuestID=function(id) return id==102 and 2 end
+  qt.PartyClick({op="fold",value=false})
+  qt.PartyClick({op="overview",value=1})
+  local rows=qt.PartyRows(log)
+  assert(rows[3].text=="Shared" and rows[3].right=="2/3 ready")
+  assert(rows[4].text=="Mine" and rows[4].data.op=="inspect")
+  assert(not rows[5].kind and rows[5].tip[2]=="Not in your visible log")
+  qt.PartyClick(rows[7].data)
+  assert(qt.PartyRows(log)[2].right=="2/2")
+  qt.PartyClick(rows[4].data)
+  assert(not offered)
+  for _,r in ipairs(qt.PartyRows(log)) do
+    if r.data and r.data.op=="share" then
+      a.combat=true; qt.PartyClick(r.data); assert(not offered)
+      a.combat=false; qt.PartyClick(r.data)
+    end
+  end
+  assert(offered==102)
+end
+
 -- A small shared-work preference should resolve a close call without changing XP or time.
 do
   local g=party(2)
@@ -557,7 +593,9 @@ do
   tick()
   assert(not route())
   local rows=a.qt.PartyRows(a.qt.lastQuests)
-  assert(rows[#rows-1].right=="0:08")
+  local countdown=false
+  for _,r in ipairs(rows) do if r.right=="0:08" then countdown=true end end
+  assert(countdown)
   g.now=9
   assert(not route(),"must not guess readiness when a countdown expires")
   tick()

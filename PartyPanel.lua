@@ -1,7 +1,7 @@
 -- Party rows use the normal panel pool. The demo never enters the planner or the transport.
 local _,QT=...
 local L=QT.L
-local folded,selected
+local folded,selected,page
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
@@ -215,6 +215,70 @@ local function liveRows(d,quests,plan)
   return rows
 end
 
+-- Build this index only while the player is inspecting the overview.
+-- A missing entry is not proof that a quest can be shared or accepted.
+local function overview(rows,log,members)
+  local index,entries={},{}
+  local function add(id,title)
+    if index[id] then return index[id] end
+    local catalog=QT.RouteQuests[id]
+    local entry={id=id,title=title or (catalog and catalog.title) or ("#"..id),players=0,ready=0,tip={}}
+    index[id]=entry
+    entries[#entries+1]=entry
+    return entry
+  end
+  local function record(q,name,p)
+    q.players=q.players+1
+    if p.ready then q.ready=q.ready+1 end
+    local status=p.ready and L["Ready"] or (p.need and p.need>0 and p.have.."/"..p.need) or L["Active"]
+    q.tip[#q.tip+1]=name.." · "..status
+  end
+  for _,q in ipairs(log) do
+    if q.questID then
+      local entry=add(q.questID,q.title)
+      entry.mine=true
+      record(entry,L["You"],QT.PartyProgress(q))
+    end
+  end
+  for _,m in ipairs(members) do
+    if m.log then
+      for id,p in pairs(m.log) do record(add(id),m.name,p) end
+    elseif m.id and m.id~=0 then
+      local p=QT.PeerProgress(m,m.id)
+      if p then record(add(m.id),m.name,p) end
+    end
+  end
+  table.sort(entries,function(a,b)
+    if a.players~=b.players then return a.players>b.players end
+    if a.mine~=b.mine then return a.mine==true end
+    if a.title~=b.title then return a.title<b.title end
+    return a.id<b.id
+  end)
+  local pages=math.max(1,math.ceil(#entries/4))
+  page=math.min(page,pages)
+  rows[#rows+1]={style="zone",text=L["Party quests"],right=page.."/"..pages}
+  for i=(page-1)*4+1,math.min(page*4,#entries) do
+    local q=entries[i]
+    if q.mine then
+      for _,m in ipairs(members) do
+        if m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
+      end
+      action(rows,q.title,"inspect",q.id,q.tip)
+    else
+      q.tip[#q.tip+1]=L["Not in your visible log"]
+      rows[#rows+1]={style="crew",text=q.title,tip=q.tip}
+    end
+    rows[#rows].right=L["%d/%d ready"]:format(q.ready,q.players)
+  end
+  if pages>1 then
+    action(rows,L["Next page"],"overview",page%pages+1)
+    rows[#rows].half=1
+  end
+  action(rows,L["Back"],"overview",nil)
+  if pages>1 then rows[#rows].half=2 end
+  return rows
+end
+
 function QT.PartyRows(quests,plan)
   local d=QT.partyDemo
   if d and d.live then
@@ -256,6 +320,7 @@ function QT.PartyRows(quests,plan)
       return rows
     end
   end
+  if page and not d and not waiting then return overview(rows,quests or {},members) end
   local log,choices,byID=quests or {},{},{}
   if d then
     log={demoQuest(d,0,d.scene==2 or d.scene==3)}
@@ -326,6 +391,7 @@ function QT.PartyRows(quests,plan)
     if mode~="independent" and QuestTriageCharDB.shareHearth then
       hearthRows(rows,members,QT.HearthState())
     end
+    if not waiting then action(rows,L["Party quests"],"overview",1) end
     action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
     if active<#members then action(rows,L["Request update"],"sync") end
     if selected then action(rows,L["Back to current quest"],"reset") end
@@ -354,6 +420,8 @@ function QT.PartyClick(data)
   elseif op=="skip" then QT.SkipPartyWait(id)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then QT.ResyncParty()
+  elseif op=="overview" then page=id
+  elseif op=="inspect" then page,selected=nil,id
   elseif op=="cycle" then selected=id
   elseif op=="reset" then selected=nil
   elseif op=="share" and IsInGroup() and not IsInRaid() and QuestTriageCharDB.sharePlan
@@ -361,7 +429,7 @@ function QT.PartyClick(data)
     QuestUtil.ShareQuest(id)
     return
   end
-  if not QT.partyDemo and (op=="fold" or op=="cycle" or op=="reset" or op=="sync") then
+  if not QT.partyDemo and (op=="fold" or op=="cycle" or op=="reset" or op=="sync" or op=="overview" or op=="inspect") then
     QT.RefreshPartyRows()
   else
     QT.Render()
@@ -369,6 +437,11 @@ function QT.PartyClick(data)
 end
 
 function QT.PartyCommand(msg)
+  if msg=="party quests" and not QT.partyDemo and QuestTriageCharDB.sharePlan and not InCombatLockdown() and IsInGroup() and not IsInRaid() then
+    folded,page=false,1
+    QT.SetShown(true)
+    return
+  end
   if msg=="party stop" then QT.StopPartyDemo(); return end
   if msg=="party status" then
     local members=QT.PartyMembers()
