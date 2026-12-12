@@ -956,6 +956,23 @@ function QT.FightCheck(t, me)
   return colored(color or "ffffd100", text)
 end
 
+-- Target changes only affect this row, just below the route. Compact cards
+-- have no slot for it. Keep the rest of the displayed route and tips intact.
+function QT.UpdateFightRow(rows, target, level, manaPct)
+  local index = rows.fightIndex
+  if not index then return false end
+  local old = rows[index]
+  local text = target and QT.FightCheck(target, {level=level, manaPct=manaPct})
+  if old and old.fight then
+    if old.text == text then return false end
+    table.remove(rows, index)
+  elseif not text then
+    return false
+  end
+  if text then table.insert(rows, index, {style="alert", icon="blocker", text=text, fight=true}) end
+  return true
+end
+
 -- Everything the panel shows, as rows:
 -- { style = "hero"|"alert"|"note"|"header"|"zone"|"item"|"more", icon, text, sub, right, progress, kind, data, loc, tip, pin, questID }
 -- kind: "quest" (data = questID), "goto", "equip" (data = item link), "toggle" (data = section id), nil = not clickable.
@@ -1022,8 +1039,8 @@ function QT.BuildRows(buckets, player, power, opts, groups)
         tip = note and { note } or nil })
     end
   end
-  local fight = opts.fight and QT.FightCheck(opts.fight, { level = player.level, manaPct = opts.manaPct })
-  if fight then add({ style = "alert", icon = "blocker", text = fight }) end
+  rows.fightIndex = #rows + 1
+  QT.UpdateFightRow(rows, opts.fight, player.level, opts.manaPct)
   local dur, rep = power.durability, power.repairAt
   if dur and dur > 0 and dur < 25 and rep then
     add({ style = "item", icon = "repair", kind = "goto", loc = rep, right = QT.Short(rep),

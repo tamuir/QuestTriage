@@ -685,4 +685,5 @@ do
 end
 
 assert(loadfile("tests/power.lua"))(QT)
+assert(loadfile("tests/refresh.lua"))(QT)
 print("all tests passed")

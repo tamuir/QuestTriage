@@ -14,6 +14,53 @@ function QT.LegDistance(a, b)
   return sqrt((a.wx - b.wx)^2 + (a.wy - b.wy)^2)
 end
 
+-- Only the panel schedules work. Direct planner calls (including previews)
+-- stay synchronous. A newer refresh invalidates any outstanding continuation.
+function QT.NewPlannerRunner(clock, defer, budget)
+  local runner = {runs=0, cancelled=0, total=0, max=0, peakSlice=0}
+  function runner.cancel()
+    if runner.active then
+      runner.active = nil
+      runner.cancelled = runner.cancelled + 1
+    end
+  end
+  function runner.start(work, complete)
+    runner.cancel()
+    local started, sliceStart, goalStart
+    local elapsed, slices, goal = 0, 0, 0
+    local function checkpoint(phase)
+      local now = clock()
+      if phase == "goal" then goalStart = elapsed + now - sliceStart end
+      if phase == "done" then goal = elapsed + now - sliceStart - goalStart end
+      if now - sliceStart >= budget then coroutine.yield() end
+    end
+    local task = coroutine.create(function() return work(checkpoint) end)
+    runner.active = task
+    local function resume()
+      if runner.active ~= task then return end
+      sliceStart = clock()
+      started = started or sliceStart
+      local ok, plan = coroutine.resume(task)
+      local now = clock()
+      local duration = now - sliceStart
+      runner.peakSlice = math.max(runner.peakSlice, duration)
+      elapsed, slices = elapsed + duration, slices + 1
+      if not ok then runner.active = nil; error(plan, 0) end
+      if coroutine.status(task) ~= "dead" then
+        defer(resume)
+        return
+      end
+      runner.active = nil
+      runner.runs, runner.total = runner.runs + 1, runner.total + elapsed
+      runner.last, runner.max = elapsed, math.max(runner.max, elapsed)
+      runner.slices, runner.goal = slices, goal
+      complete(plan, now - started - elapsed)
+    end
+    resume()
+  end
+  return runner
+end
+
 -- Index nearby departures once per planning pass. A flight into Ratchet can connect to
 -- the boat, for example, without repeatedly comparing every pair for every quest.
 local function network(travel)
@@ -30,6 +77,7 @@ local function network(travel)
     end
   end
   for _, edge in ipairs(travel.edges) do
+    if travel.checkpoint then travel.checkpoint() end
     if not connections[edge.to] then
       local links = {}
       for loc, rides in pairs(departures) do
@@ -44,7 +92,7 @@ local function network(travel)
     end
   end
   return {edges = travel.edges, speed = travel.speed, connections = connections, money = travel.money or huge,
-    once = once, legs = {}, trips = {}, departures = {}, arrivals = {}}
+    checkpoint = travel.checkpoint, once = once, legs = {}, trips = {}, departures = {}, arrivals = {}}
 end
 
 -- All caches belong to this search. Index by exact remaining fare and the set of
@@ -118,6 +166,7 @@ local function leg(a, b, travel, used)
 end
 
 local function assess(jobs, origin, travel, keep, previous)
+  if travel.checkpoint then travel.checkpoint() end
   local stages, cursor, used = {}, {}, {money = travel.money}
   for key,value in pairs(previous or {}) do used[key] = value end
   local at, secs, reward = origin, 0, 0
@@ -218,6 +267,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
     local switchCost=committed and first.steps[1].key~=committed and 8 or 0
     local p=first
     while p do
+      if search.checkpoint then search.checkpoint() end
       seconds=seconds+p.seconds
       if best and seconds+switchCost>=best.cost then return end
       for _,job in ipairs(p.jobs) do taken[job.id]=true end
@@ -575,7 +625,10 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   local _, logCount = C_QuestLog.GetNumQuestLogEntries()
   travel.freeSlots = logCount and C_QuestLog.GetMaxNumQuestsCanAccept() - logCount
   local full = travel.freeSlots and travel.freeSlots <= 0
+  local scanned = 0
   for id, q in pairs(QT.RouteQuests) do
+    scanned = scanned + 1
+    if travel.checkpoint and scanned % 64 == 0 then travel.checkpoint() end
     local h, bucket = held[id], eligible[id]
     local ok = bucket == "turnin" or bucket == "now" and not h.slow and not (h.blockers and h.blockers[1])
     if not h and not full and not db.hidden[id] and not db.deferred[id] and not db.notOffered[id]
@@ -655,7 +708,9 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   end
   local gap=(player.xpMax or 0)-(player.xp or 0)
   if gap>0 and (goalOnly or gap<=player.xpMax*0.25 or select(2,QT.QuestForecast(buckets,player))) then
+    if travel.checkpoint then travel.checkpoint("goal") end
     local goal=QT.PlanToLevel(jobs,origin,travel,gap,db.committed)
+    if travel.checkpoint then travel.checkpoint("done") end
     if goal then goal.targetLevel=player.level+1; return goal end
     local partial=QT.PlanTrips(jobs,origin,travel,db.committed)
     if partial then partial.shortfall=math.max(0,gap-partial.xp); QT.ExtendRoute(partial,jobs,travel,gap) end
