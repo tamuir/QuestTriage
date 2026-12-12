@@ -229,6 +229,65 @@ do
   assert(route().steps[1].key=="end:459","a ready hand-in stays first")
 end
 
+-- Independent quests at the same giver, across factions and progression
+-- bands. Real catalog eligibility and camp order, simulated local distances.
+do
+  local function checkHub(level,race,side,id1,id2,unlocked)
+    local a,b=QT.RouteQuests[id1],QT.RouteQuests[id2]
+    local me={level=level,xp=0,xpMax=a.xp+b.xp,greenRange=6}
+    local slots=2
+    local function done(id) return id==unlocked end
+    local api=setmetatable({IsQuestFlaggedCompleted=done,GetNumQuestLogEntries=function() return 2,20-slots end},
+      {__index=C_QuestLog})
+    local ns=setmetatable({GuideReady=function() return true end},{__index=QT})
+    local env=setmetatable({UnitRace=function() return nil,nil,race end, UnitFactionGroup=function() return side end,
+      C_QuestLog=api,QuestTriageCharDB={hidden={},deferred={},notOffered={}}},{__index=_G})
+    local loader=assert(loadfile("Planner.lua"))
+    setfenv(loader,env)
+    loader("QuestTriage",ns)
+    local positions={[a.giver[4]]=0}
+    for i,camp in ipairs(a.camps) do positions[camp[4]]=80+30*i end
+    for i,camp in ipairs(b.camps) do positions[camp[4]]=480+30*i end
+    ns.MapLocation=function(map,x,y,name)
+      assert(positions[name],name)
+      local p=at(positions[name])
+      p.uiMapId,p.x,p.y,p.name=map,x*100,y*100,name
+      return p
+    end
+    local offers={{questID=id1},{questID=id2}}
+    local function plan(goal)
+      return assert(ns.BuildPowerPlan(me,QT.Triage({},me),offers,origin,{speed=7,edges={}},goal),a.title)
+    end
+    for _,goal in ipairs({false,true}) do
+      local p=plan(goal)
+      assert(p.steps[1].icon=="pickup" and p.steps[2].icon=="pickup",a.title.." missed pickup")
+      assert(p.xp==me.xpMax and #p.jobs==2 and #p.steps==#a.camps+#b.camps+4,a.title.." split return")
+      local n={}
+      for i=3,#p.steps-2 do
+        local s=p.steps[i]
+        assert(s.icon=="objective","returned before both quests finished")
+        n[s.questID]=(n[s.questID] or 0)+1
+        assert(s.loc.name==QT.RouteQuests[s.questID].camps[n[s.questID]][4],"reordered dependency")
+      end
+      assert(n[id1]==#a.camps and n[id2]==#b.camps)
+      assert(p.steps[#p.steps-1].icon=="turnin" and p.steps[#p.steps].icon=="turnin")
+    end
+    slots=1
+    for _,goal in ipairs({false,true}) do
+      local p=plan(goal)
+      local free=slots
+      for _,s in ipairs(p.steps) do
+        if s.icon=="pickup" then free=free-1 elseif s.icon=="turnin" then free=free+1 end
+        assert(free>=0,"overfilled the quest log")
+      end
+    end
+  end
+  checkHub(15,2,"Horde",872,5041,871)       -- The Barrens
+  checkHub(17,1,"Alliance",246,98407,244)   -- Redridge
+  checkHub(40,8,"Horde",596,95748,629)      -- Stranglethorn
+  checkHub(55,3,"Alliance",4301,87492,4289) -- Un'Goro
+end
+
 -- After an Elwynn hand-in, two level 10 quests were grey but still paid
 -- 675 XP each. Use the reported marker distances and simplified return legs.
 do

@@ -93,6 +93,7 @@ local function network(travel)
     end
   end
   return {edges = travel.edges, speed = travel.speed, connections = connections, money = travel.money or huge,
+    freeSlots = travel.freeSlots,
     checkpoint = travel.checkpoint, once = once, legs = {}, trips = {}, departures = {}, arrivals = {}}
 end
 
@@ -166,19 +167,25 @@ local function leg(a, b, travel, used)
   return result[1], result[2], result[3]
 end
 
-local function assess(jobs, origin, travel, keep, previous)
+local hubOrder={pickup=1,objective=2,turnin=3}
+local function assess(jobs, origin, travel, keep, previous, together)
   if travel.checkpoint then travel.checkpoint() end
   local stages, cursor, used = {}, {}, {money = travel.money}
   for key,value in pairs(previous or {}) do used[key] = value end
   local at, secs, reward = origin, 0, 0
   for i, job in ipairs(jobs) do cursor[i] = 1; reward = reward + job.xp end
   while true do
-    local best, idx, route, transfer, elapsed
+    local best, idx, route, transfer, elapsed, priority
     for i, job in ipairs(jobs) do
       local s = job.steps[cursor[i]]
       if s then
-        local t, edge, nextRide = leg(at, s.loc, travel, used)
-        if not elapsed or t < elapsed then best, idx, route, transfer, elapsed = s, i, edge, nextRide, t end
+        local order=together and hubOrder[s.icon] or 1
+        if not priority or order<=priority then
+          local t, edge, nextRide = leg(at, s.loc, travel, used)
+          if not elapsed or order<priority or t<elapsed then
+            best,idx,route,transfer,elapsed,priority=s,i,edge,nextRide,t,order
+          end
+        end
       end
     end
     if not best then break end
@@ -223,30 +230,29 @@ local function sameStop(a,b)
     and a.x and b.x and a.y and b.y and math.abs(a.x-b.x)<0.05 and math.abs(a.y-b.y)<0.05
 end
 
--- When both trips are needed, try one walk back to the same NPC. Only
--- combine independent, single-objective jobs with at most one pickup here.
+-- Keep each quest's objective order. Only eligible independent jobs can be
+-- combined, and both must have work remaining before the same hand-in.
+local function localWork(steps,hub,origin)
+  local pickup=steps[1].icon=="pickup"
+  local first=pickup and 2 or 1
+  if first>=#steps then return false end
+  if pickup and (not sameStop(steps[1].loc,hub) or QT.LegDistance(origin,steps[1].loc)>12) then return false end
+  for i=first,#steps-1 do
+    local step=steps[i]
+    if step.icon~="objective" or QT.LegDistance(origin,step.loc)>QT.PICKUP_RANGE then return false end
+  end
+  return true
+end
+
 local function sharedReturn(a,b,origin,search,keep)
   local x,y=a.steps,b.steps
-  if #x==3 then x,y=y,x end
-  if #x~=2 or (#y~=2 and #y~=3) or x[1].icon~="objective" or y[#y-1].icon~="objective"
-      or x[2].icon~="turnin" or y[#y].icon~="turnin" or not sameStop(x[2].loc,y[#y].loc) then return end
-  local steps,at={},origin
-  if #y==3 then
-    if y[1].icon~="pickup" or not sameStop(y[1].loc,x[2].loc)
-        or QT.LegDistance(origin,y[1].loc)>12 then return end
-    steps[1],at=y[1],y[1].loc
-  end
-  local first,second=x[1],y[#y-1]
-  local d1,d2=QT.LegDistance(at,first.loc),QT.LegDistance(at,second.loc)
-  if math.max(d1,d2)>QT.PICKUP_RANGE then return end
-  if d2<d1 then first,second=second,first end
-  steps[#steps+1]=first
-  steps[#steps+1]=second
-  steps[#steps+1]=x[2]
-  steps[#steps+1]=y[#y]
-  local pair=assess({{xp=a.xp+b.xp,steps=steps,partyXP=(a.partyXP or 0)+(b.partyXP or 0),
-    partyDelay=(a.partyDelay or 0)+(b.partyDelay or 0)}},origin,search,keep)
-  if pair then pair.jobs={a,b}; return pair end
+  local last,other=x[#x],y[#y]
+  if #x<2 or #y<2 or last.icon~="turnin" or other.icon~="turnin"
+      or not sameStop(last.loc,other.loc) then return end
+  local slots=(x[1].icon=="pickup" and 1 or 0)+(y[1].icon=="pickup" and 1 or 0)
+  if slots>(search.freeSlots or 1) then return end
+  if not localWork(x,last.loc,origin) or not localWork(y,last.loc,origin) then return end
+  return assess({a,b},origin,search,keep,nil,true)
 end
 
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
