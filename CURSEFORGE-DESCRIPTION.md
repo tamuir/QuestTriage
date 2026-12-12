@@ -91,6 +91,7 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
+| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–10. |
 | `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
 | `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
@@ -135,9 +136,13 @@ Progress sync runs while the panel is hidden. Combat, raids and chat restriction
 
 When a leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or nearby prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
 
+**Regrouping.** When WoW reports a synced player out of range, the party panel can offer **Meet at…**. The leader's current quest must be in the bundled catalog and shared by the active participants. The suggestion uses a single known objective location, or the hand-in once everyone is ready. If there are several possible objective locations, the addon waits for a clear destination. Independent mode skips regrouping.
+
+Click to replace your Quest Triage marker with a temporary map and minimap pin. Each person chooses whether to pin it. It leaves Blizzard's tracking alone and sends no coordinates. Right-click the marker to dismiss it. It also clears on arrival or when the meeting no longer applies.
+
 **Live preview** follows your actual quest counts with fictional teammates. As you earn credit, some simulated players move ahead and others lag behind. **Teammates +1** advances only their simulated progress. If the preview matches your current Next quest, the card labels the simulated advice. Your route and real quest log stay unchanged. The live preview pauses in combat and ends when you group or type `/questtriage party stop`.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Try the ten scenarios or click **Exit demo**. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. In scenarios 2, 4, 5 and 10, try helping a teammate, practicing quest sharing, regrouping and catching up. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.

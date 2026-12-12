@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Regroup at a shared objective or hand-in when a teammate is out of range. Click **Meet at…** for a temporary map and minimap marker. No position messages are sent.
+- Try `/questtriage party demo 3 5` to practice regrouping solo. The help, sharing and catch-up scenarios also respond to clicks.
 - Switching compact mode resets scrolling and immediately redraws the current route. Party details fold when you switch to compact. Expand them separately with the party heading.
 - Hover the folded party heading for objective counts. Readiness appears only when everyone reports the current quest.
 - The help tooltip and `/questtriage party status` include your hand-ins and quest XP earned while synced. These totals reset on reload.
