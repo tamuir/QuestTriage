@@ -578,7 +578,7 @@ local function layout(specs)
     r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
     r.text:SetWidth(rowWidth - left - rightW - 4)
     r.text:SetJustifyH(s.half and "CENTER" or "LEFT")
-    r.text:SetWordWrap(s.style == "flight" or s.tripSummary ~= nil or not compact and (isHero or isForecast or s.style == "note" or s.style == "alert"))
+    r.text:SetWordWrap(isHero or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast)
     r.text:SetText(s.text)
     local h = r.text:GetStringHeight() + 2 * inset
     if s.style == "routeMore" then h = h + 4 end -- the plan card's bottom edge
@@ -587,7 +587,7 @@ local function layout(specs)
       r.sub:ClearAllPoints()
       r.sub:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -3)
       r.sub:SetWidth(contentWidth - left - rightW - 4)
-      r.sub:SetWordWrap(not compact or s.tripSummary ~= nil)
+      r.sub:SetWordWrap(true)
       r.sub:SetText(s.sub)
       r.sub:Show()
       h = h + r.sub:GetStringHeight() + 3
@@ -737,6 +737,7 @@ end
 -- can finish normally and will use the current mode when it paints.
 compactChanged = function()
   routeWindow,routeOffset,hoveredForecast=nil,nil,nil
+  QT.PartyLayoutChanged(QuestTriageDB.opts.compact)
   scroll:SetVerticalScroll(0)
   if not frame:IsShown() then return end
   if redrawPanel then redrawPanel() else QT.Render() end

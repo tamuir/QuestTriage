@@ -121,3 +121,51 @@ toggle:OnClick()
 assert(panel.width==340 and ns.lastSpecs.fightIndex)
 drain()
 assert(runs==start+1 and panel.width==340 and ns.lastSpecs.fightIndex)
+
+-- The Settings path also runs in WoW. Toggle a five-player demo in the
+-- existing panel, then use the compact party heading to open just that group.
+local setting
+env.MinimalSliderWithSteppersMixin={Label={}}
+env.Settings={
+  VarType={}, RegisterVerticalLayoutCategory=function() return {} end,
+  RegisterAddOnSetting=function(_,name,key,db)
+    local entry={}
+    function entry:SetValueChangedCallback(fn) self.callback=fn end
+    function entry:SetValue(v) db[key]=v; self.callback(self,v) end
+    if name=="QUESTTRIAGE_COMPACT" then setting=entry end
+    return entry
+  end,
+  CreateCheckbox=noop,CreateDropdown=noop,CreateSlider=noop,RegisterAddOnCategory=noop,
+  CreateSliderOptions=function() return {SetLabelFormatter=noop} end,
+}
+env.C_ChatInfo={RegisterAddonMessagePrefix=noop}
+env.IsInGroup=function() return false end
+ns.TrackTaxi=noop
+local partyPanel=assert(loadfile("PartyPanel.lua"))
+setfenv(partyPanel,env)
+partyPanel("QuestTriage",ns)
+env.QuestTriageFrame:OnEvent("ADDON_LOADED","QuestTriage")
+setting:SetValue(false)
+local function checkPreview(command)
+  ns.PartyCommand(command)
+  local demo=ns.partyDemo
+  local count=ns.lastSpecs.partyCount
+  assert(count>1)
+  for i=1,4 do
+    toggle:OnClick()
+    local specs=ns.lastSpecs
+    assert(panel.width==300 and specs.partyCount==1 and not specs.fightIndex)
+    local head=specs[specs.partyStart]
+    assert(head.data.op=="fold")
+    ns.PartyClick(head.data)
+    assert(specs.partyCount==count)
+    setting:SetValue(false)
+    assert(panel.width==340 and ns.lastSpecs.partyCount==count and ns.partyDemo==demo)
+  end
+  ns.StopPartyDemo()
+  assert(not ns.lastSpecs.partyStart and ns.lastSpecs.fightIndex)
+end
+env.QuestTriageDB.shown=true
+checkPreview("party demo 5")
+checkPreview("party live 5")
+assert(runs==start+1 and #queue==0)

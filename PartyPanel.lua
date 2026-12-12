@@ -1,9 +1,23 @@
 -- Party rows use the normal panel pool. The demo never enters the planner or the transport.
 local _,QT=...
 local L=QT.L
-local folded,selected,page
+local folded,selected,page,compactFolded
 function QT.ResetPartyView()
-  folded,selected,page=nil,nil,nil
+  folded,selected,page,compactFolded=nil,nil,nil,nil
+end
+
+-- Folding the whole panel should tuck away party details without changing
+-- the expanded view, selected quest, overview page or demo position.
+function QT.PartyLayoutChanged(compact)
+  if compact then
+    compactFolded=true
+    if QT.partyDemo then QT.partyDemo.compactFolded=true end
+  end
+end
+
+local function previewFolded(d)
+  if QuestTriageDB.opts.compact then return d.compactFolded end
+  return d.folded
 end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
@@ -181,7 +195,7 @@ local function liveRows(d,quests,plan)
   local q=changed or current or planned or first or list[1]
   if d.cycle and current then q=list[current.index%#list+1] end
   d.cycle=nil
-  action(rows,(d.folded and "[+] " or "[-] ")..L["Live preview"],"fold",nil,
+  action(rows,(previewFolded(d) and "[+] " or "[-] ")..L["Live preview"],"fold",nil,
     {L["Your real progress with simulated teammates."]})
   rows[1].style="header"
   if q then
@@ -195,7 +209,7 @@ local function liveRows(d,quests,plan)
       peers[i]={active=true,name=names[i],near=true,log={[q.id]=progress}}
     end
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
-    if d.folded then return rows end
+    if previewFolded(d) then return rows end
     if #list>1 then
       action(rows,"›  "..q.title,"cycle",nil,{L["Click to inspect another quest."]})
     else rows[#rows+1]={style="zone",text=q.title} end
@@ -212,6 +226,7 @@ local function liveRows(d,quests,plan)
     end
   else
     d.id=nil
+    if previewFolded(d) then return rows end
     rows[#rows+1]={style="note",text=L["Accept a quest with a tracked objective."]}
   end
   local split=rows[#rows].half
@@ -297,9 +312,9 @@ function QT.PartyRows(quests,plan)
   if not d and active==0 and not QT.HasPartyPeer() then return end
   local rows={}
   if d then
-    action(rows,(d.folded and "[+] " or "[-] ")..L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
+    action(rows,(previewFolded(d) and "[+] " or "[-] ")..L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
     rows[1].style,rows[1].right="header",d.scene.."/"..#scenes
-    if d.folded then return rows end
+    if previewFolded(d) then return rows end
     rows[2]={style="zone",text=d.title,tip={d.title,scenes[d.scene]}}
   end
   local first=plan and plan.steps[1]
@@ -314,6 +329,7 @@ function QT.PartyRows(quests,plan)
       if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
     end
     local closed=folded
+    if QuestTriageDB.opts.compact then closed=compactFolded end
     if closed==nil then closed=not attention end
     action(rows,(closed and "[+] " or "[-] ")..modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
@@ -409,19 +425,22 @@ function QT.PartyClick(data)
   local op,id=data.op,data.value
   if QT.partyDemo then
     if op=="stop" then QT.StopPartyDemo(); return end
-    if op=="fold" then QT.partyDemo.folded=not QT.partyDemo.folded
+    if op=="fold" then
+      local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
+      QT.partyDemo[key]=not QT.partyDemo[key]
     elseif QT.partyDemo.live then
       if op=="credit" then QT.partyDemo.credit=QT.partyDemo.credit+1
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
-      QT.partyDemo.folded=false
+      QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()
     return
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
   elseif op=="cancelCatch" then QT.catchTarget=nil
-  elseif op=="fold" then folded=id
+  elseif op=="fold" then
+    if QuestTriageDB.opts.compact then compactFolded=id else folded=id end
   elseif op=="skip" then QT.SkipPartyWait(id)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then QT.ResyncParty()
@@ -443,7 +462,8 @@ end
 
 function QT.PartyCommand(msg)
   if msg=="party quests" and not QT.partyDemo and QuestTriageCharDB.sharePlan and not InCombatLockdown() and IsInGroup() and not IsInRaid() then
-    folded,page=false,1
+    if QuestTriageDB.opts.compact then compactFolded=false else folded=false end
+    page=1
     QT.SetShown(true)
     return
   end
