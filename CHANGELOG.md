@@ -2,6 +2,11 @@
 
 ## [Unreleased]
 
+- Power Leveling points to the objective inside a quest area and includes the walk back in its estimate. The Next card shows the target, single-objective count and distance.
+- Two nearby quests can share a return trip to the same NPC. The planner checks whether to pick up the second quest before leaving.
+- Removed duplicate single pickups and cross-continent suggestions from the Power Leveling pickup list.
+- Reduced planner work by checking active quests and live offers when Questie is ready and reusing travel calculations within each refresh.
+
 - Party progress reconnects after a UI reload and requests a fresh quest log if an update arrives incomplete. Delayed messages no longer roll back recent progress.
 - Closing Power Leveling withdraws your quest and flight directions while objective updates continue. A follower in combat can discard withdrawn directions without sending a reply.
 - Regroup at a shared objective or hand-in when a teammate is out of range. Click **Meet at…** for a temporary map and minimap marker. No position messages are sent.

@@ -32,7 +32,7 @@ Works **with or without Questie**: a bundled catalog of 970 quests (levels 1–6
 - **Quest items in your bags**: an item that starts a quest you don't have yet becomes the next step, "Open" it.
 - **Nearby quests you haven't picked up yet**, worth doing at your level, nearest first, from givers within a few minutes' walk. Don't want one, or your friends already did it? Right-click and skip it. Event quests (Darkmoon Faire and holidays) are listed with the event's name but never pull you off your route. Talk to a quest giver and it checks what they really offer you: a follow-up you can't take yet drops off the list until you can.
 - **Save for later** shows the level to come back at; **Drop** flags grey and failed quests.
-- **Knows the game's quest areas**: it points where Blizzard itself marks the quest on your map, and inside the white boundary on your minimap it says "do it here".
+- **Inside a quest area**, Power Leveling uses the nearest objective location from Questie when available. The Next card shows the target and distance, plus the count for a single objective.
 - **Catches blocked quests**: needs an item first? It says where and how to get it, with two map markers.
 - **Real hunting grounds**, not a lone spawn at the edge of the map; if kills are slow, it suggests a denser spot.
 
@@ -113,7 +113,9 @@ English and German. Anything not translated yet shows in English.
 WoW: Forever. Other versions aren't tested yet.
 
 **Is it a step-by-step leveling route?**
-Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
+Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. When two local quests share a hand-in and one return trip saves time, it can suggest picking up the second quest before leaving the giver. The pickup list keeps quests on your current continent when map data is available. The planner still considers travel between continents.
+
+Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
 
 **Does it collect any data?**
 Leveling history and flight measurements stay on your computer. Quest Triage uses short discovery messages in parties until you decline. Enabling party planning allows the addon to send active quest IDs, objective counts and affordable connections from a nearby flight master through WoW's party addon channel. Other addons in the party can receive that channel. Hidden quests are excluded. Peer progress stays in memory. Each character saves a counter so teammates can recognize delayed updates after a UI reload. Turning sharing off clears local peer data and sends a stop signal when messaging is available.
