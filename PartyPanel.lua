@@ -42,11 +42,11 @@ local function demoGroup(d)
   local list={}
   for i=1,d.size-1 do
     local last=i==d.size-1
-    local ready=d.scene==3 or (d.scene==2 and not last)
+    local ready=d.scene==3 or (d.scene==2 and (not last or d.resolved))
     local p=QT.PartyProgress(demoQuest(d,i,ready))
     local online=d.scene~=6 or not last
-    list[i]={name=names[i],near=d.scene~=5 or not last,online=online,active=online,
-      leader=d.scene==8 and last,log=online and ((d.scene==4 and last) and {} or {[d.id]=p})}
+    list[i]={name=names[i],near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=online,
+      leader=d.scene==8 and last,log=online and ((d.scene==4 and last and not d.resolved) and {} or {[d.id]=p})}
   end
   return list
 end
@@ -451,7 +451,7 @@ function QT.PartyRows(quests,plan)
   end
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
-    rows[#rows+1]={style="zone",text=scenes[d.scene]}
+    rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
   elseif ready==#members+1 then rows[#rows+1]={style="zone",text=L["Everyone is ready."]}
   elseif needed>0 then rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)} end
   if missing>0 then
@@ -460,11 +460,24 @@ function QT.PartyRows(quests,plan)
     else rows[#rows+1]={style="note",text=L["Missing from %d shared logs. Eligibility unknown."]:format(missing)} end
   end
   if d then
+    if not d.resolved then
+      if d.scene==2 then
+        action(rows,L["Help a teammate"],"practice",L["Everyone is ready."])
+      elseif d.scene==4 then
+        action(rows,L["Practice sharing"],"practice",L["Quest accepted"])
+      elseif d.scene==5 then
+        local quest=QT.RouteQuests[d.id]
+        local camps=quest and quest.camps
+        local place=camps and #camps==1 and camps[1][4] or L["Training camp"]
+        action(rows,L["Meet at %s"]:format(place),"practice",L["Back in range"],
+          {L["Simulated regroup only. No map pin will be placed."]})
+      end
+    end
     if d.scene==9 then
       for i,m in ipairs(members) do m.inn,m.wait=1,i==#members and 134 or 0 end
       hearthRows(rows,members,1,0,"Goldshire")
-    elseif d.scene==10 then
-      action(rows,L["Catch up · %s"]:format(d.title),"next",nil,{L["First finish %s"]:format(d.title)})
+    elseif d.scene==10 and not d.resolved then
+      action(rows,L["Catch up · %s"]:format(d.title),"practice",L["Back in sync"],{L["First finish %s"]:format(d.title)})
     end
     if d.scene==7 then rows[#rows+1]={style="note",text=L["Flight unconfirmed. Stay together on foot."]} end
     action(rows,L["Next scenario"].."  ›","next")
@@ -491,11 +504,14 @@ function QT.PartyClick(data)
     if op=="fold" then
       local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
       QT.partyDemo[key]=not QT.partyDemo[key]
+    elseif op=="practice" and not QT.partyDemo.live then
+      QT.partyDemo.resolved=id
     elseif QT.partyDemo.live then
       if op=="credit" then QT.partyDemo.credit=QT.partyDemo.credit+1
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
+      QT.partyDemo.resolved=nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()
@@ -550,9 +566,12 @@ function QT.PartyCommand(msg)
     QT.ShowPartyDemo()
     return
   end
-  local size=msg=="party demo" and 2 or tonumber(msg:match("^party demo ([2-5])$"))
+  local n,scene=msg:match("^party demo ([2-5]) (%d+)$")
+  local size=msg=="party demo" and 2 or tonumber(n or msg:match("^party demo ([2-5])$"))
+  scene=tonumber(scene) or 1
+  if scene<1 or scene>#scenes then size=nil end
   if size and not IsInGroup() and not InCombatLockdown() then
-    local d={size=size,scene=1,title=L["Training quest"],id=1,goals={10},focus=1}
+    local d={size=size,scene=scene,title=L["Training quest"],id=1,goals={10},focus=1}
     for _,q in ipairs(QT.lastQuests or {}) do
       if not q.isComplete and q.questID and q.title then
         local goals,focus={},nil

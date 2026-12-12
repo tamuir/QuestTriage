@@ -301,6 +301,16 @@ local function checkLayout(size,compact)
     if scene==3 then assert(rows[2].right==size.."/"..size.." ready") end
     if scene==4 then assert(rows[size+2].right=="Not listed") end
     if scene==6 then assert(rows[size+2].right=="Offline") end
+    if scene==2 or scene==4 or scene==5 or scene==10 then
+      local practice=rows[#rows-2]
+      assert(practice.data.op=="practice")
+      p.qt.PartyClick(practice.data)
+      local result=p.qt.PartyRows()
+      assert(result[size+3].text==practice.data.value and p.qt.partyDemo.scene==scene)
+      if scene==2 then assert(result[2].right==size.."/"..size.." ready") end
+      if scene==4 then assert(result[size+2].right~="Not listed") end
+      if scene==5 then assert(not result[size+2].text:find("Far")) end
+    end
     local left,right
     for _,button in ipairs(p.env.buttons) do
       if button:IsShown() and button.kind=="party" then
@@ -315,6 +325,9 @@ local function checkLayout(size,compact)
   assert(#p.qt.lastSpecs==4)
   cmd("party stop")
   assert(#p.qt.lastSpecs==3 and p.qt.lastSpecs[1]==original and p.qt.lastSpecs.fightIndex==3)
+  cmd("party demo "..size.." 5")
+  assert(p.qt.partyDemo.scene==5 and not p.qt.partyDemo.resolved)
+  cmd("party stop")
   assert(g.sent==0 and not p.db.sharePlan and not p.qt.partyDemo and not p.env.QuestTriageFrame:IsShown())
 end
 

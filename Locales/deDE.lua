@@ -447,3 +447,10 @@ L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"] =
 L["Shared objective"] = "Gemeinsames Ziel"
 L["Click to mark this location on your map and minimap."] = "Klicken, um den Ort auf der Karte und Minikarte zu markieren."
 L["Meet at %s"] = "Treffpunkt · %s"
+
+L["Practice sharing"] = "Teilen üben"
+L["Quest accepted"] = "Quest angenommen"
+L["Training camp"] = "Übungslager"
+L["Back in range"] = "Wieder in Reichweite"
+L["Simulated regroup only. No map pin will be placed."] = "Nur eine Übung. Es wird keine Kartenmarkierung gesetzt."
+L["Back in sync"] = "Wieder synchron"
