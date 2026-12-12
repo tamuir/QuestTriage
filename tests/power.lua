@@ -91,6 +91,40 @@ local function ready(id,title,xp,loc)
   return {id=id,title=title,xp=xp,steps={{icon="turnin",questID=id,key="end:"..id,
     text="Hand in "..title,loc=loc,work=6}}}
 end
+-- Issue #2: a full log near a level tries many starting hand-ins. Count work
+-- instead of wall time so this regression is reproducible on slower machines.
+do
+  local log, edges = {}, {}
+  for i=1,40 do log[i]=ready(i,"Delivery",100,at(i*350)) end
+  for i=1,24 do edges[i]={from=at(i*600),to=at(i*600+3000),seconds=90,text="Fly"} end
+  local distance, calls = QT.LegDistance, 0
+  QT.LegDistance=function(a,b) calls=calls+1; return distance(a,b) end
+  local plan=QT.PlanToLevel(log,at(0),{speed=7,edges=edges},1200)
+  QT.LegDistance=distance
+  assert(plan.seconds==732 and #plan.jobs==12 and plan.xp==1200)
+  for i,job in ipairs(plan.jobs) do assert(job.id==i) end
+  assert(calls<10000,"repeated travel searches: "..calls.." distances")
+end
+
+-- Two trips share an outbound leg and return to the same starting location.
+-- A cached trip from the initial ranking must not restore spent money or a cooldown.
+do
+  local start, away = at(0), at(0,2)
+  local log = {}
+  for i=1,2 do
+    log[i]=ready(i,"Report",100,start)
+    table.insert(log[i].steps,1,{icon="pickup",loc=away,work=10,text="Accept"})
+  end
+  local ride={from=start,to=away,seconds=30,text="Fly",fare=5}
+  -- A single free slot prevents bundling both pickups on one trip.
+  local travel={speed=7,freeSlots=1,money=5,edges={ride,{from=away,to=start,seconds=30,text="Return"}}}
+  assert(not QT.PlanToLevel(log,start,travel,200),"cannot pay for two flights")
+  travel.money=10
+  assert(QT.PlanToLevel(log,start,travel,200),"new search sees the new balance")
+  ride.from,ride.fare,ride.once=nil,nil,"hearth"
+  assert(not QT.PlanToLevel(log,start,travel,200),"cannot hearth twice")
+end
+
 local campA,campB,remote=at(160),at(360),at(5000,2)
 local banked={ready(878,"Tribes at War",1650,campA),ready(6629,"Kill Grundig Darkcloud",1350,campB),
   ready(3301,"Mura Runetotem",850,remote)}
