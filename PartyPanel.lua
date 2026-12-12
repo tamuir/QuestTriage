@@ -182,10 +182,11 @@ end
 
 -- A collapsed header shows readiness only if every member has a current
 -- report for this quest. Otherwise keep the sync count and explain the gaps.
-local function readiness(header,quest,me,members)
+local function readiness(header,quest,me,members,compact)
   local id,title=quest.questID,quest.title
   local tip=header.tip
   local complete,ready=true,me.ready and 1 or 0
+  local issue,missing
   local function add(name,p,status)
     if p then
       if p.ready then status=L["Ready"]
@@ -199,11 +200,22 @@ local function readiness(header,quest,me,members)
   for _,m in ipairs(members) do
     local p=m.active and QT.PeerProgress(m,id)
     local status=not m.online and L["Offline"] or m.stale and L["Stale"] or m.log and L["Not listed"] or L["Unknown"]
-    if not p then complete=false
+    if not p then
+      complete=false
+      if not issue or (m.log and not missing) then
+        issue=m.name:match("^[^-]+").." · "..status
+        missing=m.log~=nil
+      end
     elseif p.ready then ready=ready+1 end
     add(m.name,p,status)
   end
-  if complete then header.right=L["%d/%d ready"]:format(ready,#members+1) end
+  if complete then
+    header.right=L["%d/%d ready"]:format(ready,#members+1)
+  elseif compact and issue then
+    tip[#tip+1]=header.text
+    if missing then tip[#tip+1]=L["Missing quest"] end
+    header.text,header.tone=issue,"amber"
+  end
   if ready<#members+1 then
     local lines=QT.PartyNeeds(quest,me,members)
     if lines then
@@ -372,10 +384,13 @@ local function overview(rows,log,members)
   return rows
 end
 
-local function meetingRow(rows,point)
+local function meetingRow(rows,point,members)
   local spot=point.spot
-  local tip={point.title,point.ready and L["Everyone is ready."] or L["Shared objective"],
-    L["Click to mark this location on your map and minimap."]}
+  local tip={point.title,point.ready and L["Shared hand-in"] or L["Shared objective"]}
+  for _,m in ipairs(members) do
+    if m.active and m.near==false then tip[#tip+1]=m.name.." · "..L["Far"] end
+  end
+  tip[#tip+1]=L["Click to mark this location on your map and minimap."]
   action(rows,L["Meet at %s"]:format(spot[4]),"meet",point,tip)
 end
 
@@ -393,7 +408,46 @@ local function pinMeeting(point)
   end
 end
 
-function QT.PartyRows(quests,plan)
+-- Use the first quest after travel, including when a trip starts with
+-- a different job from the first one in the planner's input.
+local function partyFocus(plan,heroID)
+  if plan then
+    for _,step in ipairs(plan.steps) do
+      if not step.travel and step.questID then return step.questID end
+    end
+  end
+  return heroID or (plan and plan.jobs and plan.jobs[1] and plan.jobs[1].id)
+end
+
+-- Keep the compact view to one status and at most one action. A hand-in
+-- wait already has its own escape button. Meeting pins stay opt-in.
+local function compactStatus(rows,quests,members,focus,waiting,meeting,mode)
+  local id=not waiting and meeting and meeting.id or focus
+  local byID
+  if not waiting and not meeting and mode~="independent" then
+    for _,m in ipairs(members) do
+      if m.leader and m.active and m.id and m.id~=0 and QT.RouteQuests[m.id] then byID={}; break end
+    end
+  end
+  for _,q in ipairs(quests or {}) do
+    if byID and q.questID then byID[q.questID]=q end
+    if id and q.questID==id then
+      readiness(rows[1],q,QT.PartyProgress(q),members,true)
+      if not byID then break end
+    end
+  end
+  if waiting or mode=="independent" then return end
+  if meeting then
+    meetingRow(rows,meeting,members)
+  elseif byID then
+    catchUp(rows,members,byID)
+  end
+  if #rows==1 and QuestTriageCharDB.shareHearth then
+    hearthRows(rows,members,QT.HearthState())
+  end
+end
+
+function QT.PartyRows(quests,plan,heroID)
   local d=QT.partyDemo
   if d and d.live then
     if not InCombatLockdown() then d.rows=liveRows(d,quests or QT.lastQuests,plan) end
@@ -413,23 +467,31 @@ function QT.PartyRows(quests,plan)
   end
   local first=plan and plan.steps[1]
   local waiting=first and first.icon=="group" and first.key and first.key:match("^wait:")
-  local focus=first and first.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
+  local focus=partyFocus(plan,heroID)
   local mode=QT.PartyMode()
   if not d then
     -- Keep routine progress to a single line. Reopen for a new coordination issue.
     local meeting=QT.MeetingPoint(quests,members)
-    local attention=meeting or waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
-    for _,m in ipairs(members) do
-      if focus and m.log and not m.log[focus] then attention=true end
-      if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
-    end
     local closed=folded
-    if QuestTriageDB.opts.compact then closed=compactFolded end
-    if closed==nil then closed=not attention end
+    local compact=QuestTriageDB.opts.compact
+    if compact then
+      closed=compactFolded~=false
+    elseif closed==nil then
+      local attention=meeting or waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
+      for _,m in ipairs(members) do
+        if focus and m.log and not m.log[focus] then attention=true end
+        if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
+      end
+      closed=not attention
+    end
     action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right,rows[1].folded="header",label,closed
     if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
+    if closed and compact then
+      compactStatus(rows,quests,members,focus,waiting,meeting,mode)
+      return rows
+    end
     if closed then
       local id=(waiting and focus) or selected or focus
       for _,q in ipairs(quests or {}) do
@@ -441,7 +503,7 @@ function QT.PartyRows(quests,plan)
       return rows
     end
     if meeting and not page and not waiting then
-      meetingRow(rows,meeting)
+      meetingRow(rows,meeting,members)
       focus=meeting.id
     end
     if active==0 then
@@ -477,6 +539,7 @@ function QT.PartyRows(quests,plan)
       action(rows,"›  "..q.title,"cycle",nextID,{L["Click to inspect another quest."]})
     elseif not d then rows[#rows+1]={style="zone",text=q.title} end
     me=QT.PartyProgress(q)
+    if waiting and not d then readiness(rows[1],q,me,members) end
     rows[#rows+1]=memberRow(L["You"],me)
     if me.ready then ready=1 else needed=1 end
   end

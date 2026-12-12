@@ -810,8 +810,8 @@ local function layout(specs)
     elseif isHeader then
       surface=partyHeader and SURFACE.party or SURFACE.section
       if partyHeader then
-        stripe=INK.mint
-        r.text:SetTextColor(unpack(INK.mint))
+        stripe=INK[s.tone or "mint"]
+        r.text:SetTextColor(unpack(stripe))
       end
     elseif s.style=="party" then
       surface=s.half==2 and SURFACE.section or SURFACE.action
@@ -1057,8 +1057,8 @@ local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.A
 
 -- Party-only controls should never run the route search or read the quest log again.
 local function insertPartyRows(specs,quests,plan)
-  local partyRows=QT.PartyRows(quests,plan)
   local hero,d=specs[1],QT.partyDemo
+  local partyRows=QT.PartyRows(quests,plan,hero and hero.questID)
   if hero and hero.style=="hero" then
     hero.partyHint=partyRows and not d and hero.planned and plan and plan.partyHint or nil
     if partyRows and d and d.live and d.hint and d.id==hero.questID then

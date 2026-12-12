@@ -481,3 +481,5 @@ L["Start preview"] = "Vorschau starten"
 L["While solo and out of combat, practice with two simulated teammates. Close Options to see the preview. Sharing stays unchanged."] = "Probiere die Vorschau allein außerhalb des Kampfes mit zwei simulierten Mitspielern aus. Schließe die Optionen, um die Vorschau zu sehen. Deine Freigaben bleiben unverändert."
 
 L["%d objectives left"] = "Noch %d Ziele"
+
+L["Shared hand-in"] = "Gemeinsame Questabgabe"

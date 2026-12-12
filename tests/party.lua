@@ -556,7 +556,17 @@ do
   a.env.QuestUtil={ShareQuest=function(id) offered=id end}
   a.env.C_QuestLog.IsPushableQuest=function(id) return id==102 end
   a.env.C_QuestLog.GetLogIndexForQuestID=function(id) return id==102 and 2 end
-  qt.PartyClick({op="fold",value=false})
+  -- Focus follows the first task after travel, not the first input job.
+  local travel={jobs={{id=101}},steps={{travel=true},{questID=102,icon="turnin"}}}
+  local sent=g.sent
+  local summary=qt.PartyRows(log,travel)
+  assert(#summary==1 and summary[1].folded and summary[1].tone=="amber")
+  assert(summary[1].text=="Player2 · Not listed" and summary[1].right=="3/3 synced")
+  assert(table.concat(summary[1].tip," "):find("Player3"))
+  summary=qt.PartyRows(log,nil,101)
+  assert(#summary==1 and not summary[1].tone and summary[1].right=="2/3 ready")
+  assert(g.sent==sent and not offered)
+  qt.PartyClick(summary[1].data)
   qt.PartyClick({op="overview",value=1})
   local rows=qt.PartyRows(log)
   assert(rows[3].text=="Shared" and rows[3].right=="2/3 ready")
@@ -657,11 +667,17 @@ do
   local sent=g.sent
   local rows=qt.PartyRows(qt.lastQuests)
   local meet=rows[2].data
-  assert(meet.op=="meet" and not pin)
+  assert(meet.op=="meet" and not pin and #rows==2 and rows[1].folded)
+  assert(table.concat(rows[2].tip," "):find("Player1%-West · Far"))
+  qt.PartyLayoutChanged(true)
+  assert(qt.PartyRows(qt.lastQuests)[2].data.op=="meet")
+  b.db.partyMode="independent"
+  assert(#qt.PartyRows(qt.lastQuests)==1)
+  b.db.partyMode="together"
   b.combat=true; qt.PartyClick(meet); b.combat=false
   assert(not pin)
   a.far=false; qt.PartyClick(meet)
-  assert(not pin,"stale action pinned a meeting")
+  assert(not pin and #qt.PartyRows(qt.lastQuests)==1,"stale meeting still visible or pinned")
   a.far=true; qt.PartyClick(meet)
   assert(pin and pin.meeting and pin.title:find("Orchard") and g.sent==sent)
   a.far=false; qt.RetryPartyHello()
@@ -687,7 +703,11 @@ do
   b:report(101,2); g:flush()
   local p,rows=plan(true)
   assert(p.steps[1].key=="wait:101" and p.partyHint=="Then · Fly to town")
+  assert(rows[1].folded and #rows==2 and rows[2].data.op=="skip")
   a.qt.PartyClick(rows[1].data)
+  local _,expanded=plan(true)
+  assert(not expanded[1].folded and #expanded>2 and expanded[2].data.op=="skip")
+  a.qt.PartyClick(expanded[1].data)
   local _,compact=plan(true)
   assert(compact[1].right=="1/2 ready" and compact[2].data.op=="skip")
   assert(table.concat(compact[1].tip," "):find("2 remaining"))
@@ -817,7 +837,7 @@ do
   local rows=a.qt.PartyRows(a.qt.lastQuests)
   local countdown=false
   for _,r in ipairs(rows) do if r.right=="0:08" then countdown=true end end
-  assert(countdown)
+  assert(countdown and #rows==2 and rows[1].folded)
   g.now=9
   assert(not route(),"must not guess readiness when a countdown expires")
   tick()
