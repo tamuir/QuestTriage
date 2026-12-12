@@ -172,7 +172,8 @@ end
 
 -- A collapsed header shows readiness only if every member has a current
 -- report for this quest. Otherwise keep the sync count and explain the gaps.
-local function readiness(header,title,id,me,members)
+local function readiness(header,quest,me,members)
+  local id,title=quest.questID,quest.title
   local tip=header.tip
   local complete,ready=true,me.ready and 1 or 0
   local function add(name,p,status)
@@ -193,6 +194,13 @@ local function readiness(header,title,id,me,members)
     add(m.name,p,status)
   end
   if complete then header.right=L["%d/%d ready"]:format(ready,#members+1) end
+  if ready<#members+1 then
+    local lines=QT.PartyNeeds(quest,me,members)
+    if lines then
+      tip[#tip+1]=L["Remaining by objective"]
+      for _,line in ipairs(lines) do tip[#tip+1]=line end
+    end
+  end
 end
 
 -- A live preview advances only on real quest changes or the local +1 button.
@@ -261,7 +269,7 @@ local function liveRows(d,quests,plan)
     end
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
     if previewFolded(d) then
-      readiness(rows[1],q.title,q.id,q.me,peers)
+      readiness(rows[1],q.quest,q.me,peers)
       return rows
     end
     if #list>1 then
@@ -416,7 +424,7 @@ function QT.PartyRows(quests,plan)
       local id=(waiting and focus) or selected or focus
       for _,q in ipairs(quests or {}) do
         if id and q.questID==id then
-          readiness(rows[1],q.title,id,QT.PartyProgress(q),members)
+          readiness(rows[1],q,QT.PartyProgress(q),members)
           break
         end
       end

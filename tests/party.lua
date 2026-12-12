@@ -348,12 +348,17 @@ for size=2,5 do
   qt.lastQuests={}
   cmd("party live "..size)
   assert(qt.lastSpecs[3].text=="Accept a quest with a tracked objective.")
-  local q={title="Hunt",questID=111,objectives={{have=1,need=2},{have=1,need=3}}}
+  local q={title="Hunt",questID=111,objectives={{have=1,need=2,text="Pelts: 1/2"},{have=1,need=3,text="1/3 Tusks"}}}
   local other={title="Pelts",questID=112,objectives={{have=2,need=4}}}
   qt.lastQuests={q,other}
   qt.RefreshPartyRows()
   assert(qt.lastSpecs[4].right=="2/5" and qt.lastSpecs[5].right=="1/5")
   if size>=3 then assert(qt.lastSpecs[6].right=="3/5") end
+  qt.PartyClick(qt.lastSpecs[2].data)
+  assert(qt.lastSpecs.partyCount==1)
+  local tip=table.concat(qt.lastSpecs[2].tip," ")
+  assert(tip:find("Pelts") and tip:find("Tusks") and tip:find("Arwyn"))
+  qt.PartyClick(qt.lastSpecs[2].data)
   p.combat=true
   p:event("PLAYER_REGEN_DISABLED")
   q.objectives[1].have=2
@@ -1057,6 +1062,11 @@ do
   local tip=table.concat(a.qt.PowerAction(p,{level=1}).tip," ")
   assert(tip:find("Young Nightsaber slain · Player2 %(1%)") and not tip:find("Player4"))
   assert(not tip:find("7/7") and not tip:find("4 / 4"))
+  a.qt.PartyClick({op="fold",value=true})
+  local folded=a.qt.PartyRows({mine},p)
+  assert(#folded==2 and folded[2].data.op=="skip")
+  local info=table.concat(folded[1].tip," ")
+  assert(info:find("Young Thistle Boar") and info:find("Young Nightsaber") and info:find("Player4 %(5%)"))
   g.now=g.now+4
   report(b,7,4)
   first=plan().steps[1]
