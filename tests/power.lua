@@ -1,4 +1,5 @@
 local QT = ...
+StaticPopupDialogs={}
 for _, f in ipairs({"RouteCatalog","TravelCatalog","Planner","Travel","Party"}) do
   assert(loadfile(f..".lua"))("QuestTriage",QT)
 end
@@ -450,6 +451,22 @@ QT.ReceivePartyPlan("QTLevel1","R:25:77","PARTY","Rider-Realm")
 assert(flight())
 t=t+46
 assert(not flight())
+-- A hello from another Quest Triage user asks once and answers; after a "no" this character stays silent.
+local asked,sent=0,{}
+StaticPopup_Visible=never
+StaticPopup_Show=function(which) if which=="QUESTTRIAGE_PARTY" then asked=asked+1 end end
+C_ChatInfo.SendAddonMessage=function(_,msg) table.insert(sent,msg) end
+GetNormalizedRealmName=function() return "Realm" end
+QuestTriageCharDB.sharePlan=nil
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Rider-Realm")
+assert(asked==1 and sent[1]=="A")
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Stranger")
+assert(asked==1)
+StaticPopupDialogs.QUESTTRIAGE_PARTY.OnCancel()
+t=t+10
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Rider-Realm")
+assert(asked==1 and #sent==1 and QuestTriageCharDB.sharePlan==false)
+QT.SetPartySharing(true)
 locked=true
 assert(not QT.PartyCanFly(25,77))
 
