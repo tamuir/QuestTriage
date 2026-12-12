@@ -437,3 +437,5 @@ L["Party quests"] = "Gruppenquests"
 L["Not in your visible log"] = "Nicht in deinem sichtbaren Log"
 L["Next page"] = "Nächste Seite"
 L["Back"] = "Zurück"
+
+L["Preview · %s"] = "Vorschau · %s"

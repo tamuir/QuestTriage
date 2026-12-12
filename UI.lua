@@ -888,8 +888,15 @@ local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.A
 -- Party-only controls should never run the route search or read the quest log again.
 local function insertPartyRows(specs,quests,plan)
   local partyRows=QT.PartyRows(quests,plan)
-  if specs[1] and specs[1].planned then
-    specs[1].partyHint=partyRows and not QT.partyDemo and plan and plan.partyHint or nil
+  local hero,d=specs[1],QT.partyDemo
+  if hero and hero.style=="hero" then
+    hero.partyHint=partyRows and not d and hero.planned and plan and plan.partyHint or nil
+    if partyRows and d and d.live and d.hint and d.id==hero.questID then
+      hero.partyHint=L["Preview · %s"]:format(d.hint)
+      for i,row in ipairs(partyRows) do
+        if row.previewHint then table.remove(partyRows,i); break end
+      end
+    end
   end
   if not partyRows then return end
   local at=math.min(2,#specs+1)

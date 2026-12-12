@@ -15,6 +15,7 @@ local function refresh()
 end
 function QT.ResetPartyPlan()
   peers, heard, lastSent, skipped = {}, {}, -10, nil
+  QT.ResetPartyView()
   QT.catchTarget,QT.catchUp=nil,nil
   lastBind,bindSent=nil,nil
   QT.ResetPartySync()
@@ -83,6 +84,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   if not next(members) then
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
+    QT.ResetPartyView()
     lastResponse,lastRequest=nil,nil
     lastBind,bindSent=nil,nil
     QT.ResetPartySync()

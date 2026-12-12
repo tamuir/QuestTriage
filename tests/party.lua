@@ -344,6 +344,9 @@ for size=2,5 do
   q.isComplete=true; q.objectives={}
   qt.RefreshPartyRows()
   assert(qt.lastSpecs[4].right=="Ready" and qt.lastSpecs[5].right=="4/5")
+  hero.questID=111
+  qt.RefreshPartyRows()
+  assert(hero.partyHint:find("Preview") and hero.partyHint:find("Arwyn") and hero.text=="Real recommendation")
   for i=1,2 do
     local button=qt.lastSpecs[#qt.lastSpecs-1]
     if button.kind=="party" and button.data.op=="credit" then qt.PartyClick(button.data) end
@@ -354,7 +357,7 @@ for size=2,5 do
   qt.RefreshPartyRows()
   assert(qt.partyDemo.id==112 and qt.lastSpecs[5].right=="2/4")
   cmd("party stop")
-  assert(not qt.partyDemo and qt.lastSpecs[1]==hero and #qt.lastSpecs==1 and g.sent==0)
+  assert(not qt.partyDemo and qt.lastSpecs[1]==hero and not hero.partyHint and #qt.lastSpecs==1 and g.sent==0)
 end
 
 -- Share the filtered active log even with the panel hidden. Reordered pages commit atomically.

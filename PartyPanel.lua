@@ -2,6 +2,9 @@
 local _,QT=...
 local L=QT.L
 local folded,selected,page
+function QT.ResetPartyView()
+  folded,selected,page=nil,nil,nil
+end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
@@ -150,6 +153,7 @@ end
 
 local function liveRows(d,quests,plan)
   local rows,list,now={},{},{}
+  d.hint=nil
   local current,changed,first,planned
   local target=plan and plan.steps[1] and plan.steps[1].questID
   for _,q in ipairs(quests or {}) do
@@ -199,7 +203,8 @@ local function liveRows(d,quests,plan)
     for _,m in ipairs(peers) do rows[#rows+1]=memberRow(m.name,m.log[q.id]) end
     local hint,wait=QT.PartyAdvice(q.id,q.me,peers)
     if hint then
-      rows[#rows+1]={style="note",text=wait and L["Help your party · %s"]:format(hint) or hint,tip={q.title,hint}}
+      d.hint=wait and L["Help your party · %s"]:format(hint) or hint
+      rows[#rows+1]={style="note",text=d.hint,tip={q.title,hint},previewHint=true}
     end
     if ready-(q.me.ready and 1 or 0)<#peers then
       action(rows,L["Teammates +1"],"credit",nil,{L["Advances simulated players only."]})
