@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Party progress reconnects after a UI reload and requests a fresh quest log if an update arrives incomplete. Delayed messages no longer roll back recent progress.
+- Closing Power Leveling withdraws your quest and flight directions while objective updates continue. A follower in combat can discard withdrawn directions without sending a reply.
 - Regroup at a shared objective or hand-in when a teammate is out of range. Click **Meet at…** for a temporary map and minimap marker. No position messages are sent.
 - Try `/questtriage party demo 3 5` to practice regrouping solo. The help, sharing and catch-up scenarios also respond to clicks.
 - Switching compact mode resets scrolling and immediately redraws the current route. Party details fold when you switch to compact. Expand them separately with the party heading.

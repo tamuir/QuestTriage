@@ -116,7 +116,7 @@ WoW: Forever. Other versions aren't tested yet.
 Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
 
 **Does it collect any data?**
-Leveling history and flight measurements stay on your computer. Quest Triage uses short discovery messages in parties until you decline. Enabling party planning allows the addon to send active quest IDs, objective counts and affordable connections from a nearby flight master through WoW's party addon channel. Other addons in the party can receive that channel. Hidden quests are excluded. Peer progress stays in memory. Turning sharing off clears local peer data and sends a stop signal when messaging is available.
+Leveling history and flight measurements stay on your computer. Quest Triage uses short discovery messages in parties until you decline. Enabling party planning allows the addon to send active quest IDs, objective counts and affordable connections from a nearby flight master through WoW's party addon channel. Other addons in the party can receive that channel. Hidden quests are excluded. Peer progress stays in memory. Each character saves a counter so teammates can recognize delayed updates after a UI reload. Turning sharing off clears local peer data and sends a stop signal when messaging is available.
 
 ## Leveling together
 
@@ -132,7 +132,9 @@ The **?** tooltip and `/questtriage party status` show your session's hand-ins a
 
 **Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress. Click a quest from your log to inspect it. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility. **Continue anyway** skips a help reminder for the current stop.
 
-Progress sync runs while the panel is hidden. Combat, raids and chat restrictions pause updates. A stale or unknown player cannot hold your route. Coordinated flights require recent confirmation from active participants. Enable **Coordinate hearthstones** separately to share your innkeeper ID and hearthstone cooldown during group planning. A shared hearth requires recent ready confirmations for the same inn from every active participant. Personal teleports stay out of shared routes.
+Closing the panel keeps objective progress in sync and withdraws your current route and flight suggestions. Combat, raids and chat restrictions pause outgoing updates. After a reload, the addon requests fresh progress. If only part of a quest log arrives, the group can request a replacement automatically. Until then, the panel uses the last complete report for up to 50 seconds from receipt. Use `/questtriage party resync` to request an update manually.
+
+A stale or unknown player cannot hold your route. Coordinated flights require recent confirmation from active participants. Enable **Coordinate hearthstones** separately to share your innkeeper ID and hearthstone cooldown during group planning. A shared hearth requires recent ready confirmations for the same inn from every active participant. Personal teleports stay out of shared routes.
 
 When a leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or nearby prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
 
