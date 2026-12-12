@@ -3,7 +3,7 @@ local _, QT = ...
 local L = QT.L
 local peers, lastSent, lastHello = {}, -10, -5
 local replies, retryHello = {}, false
-local skipped, lastRequest, lastResponse, leavePending
+local skipped, lastRequest, lastResponse, leavePending, lastRepair
 local heard, dirty, roster = {}, true, {}
 local nextPinCheck=0
 local function checkMeetingPin(force)
@@ -28,6 +28,7 @@ local function refresh()
 end
 function QT.ResetPartyPlan()
   peers, heard, lastSent, skipped = {}, {}, -10, nil
+  lastRepair=nil
   QT.ResetPartyView()
   checkMeetingPin(true)
   QT.catchTarget,QT.catchUp=nil,nil
@@ -45,6 +46,8 @@ function QT.AnnounceParty()
   if GetTime() - lastHello < 5 then return end
   lastHello = GetTime()
   C_ChatInfo.SendAddonMessage("QTLevel1", "H", "PARTY")
+  -- After /reload the other members may still remember us and only reply "A".
+  if db.sharePlan and not lastRequest and not next(heard) then QT.ResyncParty() end
 end
 
 function QT.SetPartySharing(on)
@@ -101,7 +104,7 @@ function QT.PartyRosterChanged()
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
     reportedFocus,reportedAt=nil,nil
     QT.ResetPartyView()
-    lastResponse,lastRequest=nil,nil
+    lastResponse,lastRequest,lastRepair=nil,nil,nil
     lastBind,bindSent=nil,nil
     QT.ResetPartySync()
     if not IsInGroup() or IsInRaid() then StaticPopup_Hide("QUESTTRIAGE_PARTY") end
@@ -120,6 +123,14 @@ function QT.RetryPartyHello()
   if leavePending and not restricted() and IsInGroup() and not IsInRaid() then
     C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
     leavePending=nil
+  end
+end
+
+-- A single party-wide request covers all incomplete logs, including those
+-- seen by other receivers. Never request twice for the same batch.
+local function coverIncomplete()
+  for _,peer in pairs(peers) do
+    if peer.batch then peer.batch.requested=true end
   end
 end
 
@@ -166,6 +177,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         return
       end
       if msg=="?" then
+        coverIncomplete()
         local newcomer=not heard[key]
         heard[key]=true
         if newcomer or not lastResponse or GetTime()-lastResponse>=5 then
@@ -220,6 +232,7 @@ end
 
 function QT.ResyncParty()
   if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
+  coverIncomplete()
   lastRequest,lastSent=GetTime(),-10
   QT.ResetPartySync()
   C_ChatInfo.SendAddonMessage("QTLevel1","?","PARTY")
@@ -439,8 +452,18 @@ end
 function QT.PartyTick()
   if not IsInGroup() or IsInRaid() then return end
   QT.RetryPartyHello()
-  if not sharing() or not next(heard) or not QT.lastQuests then return end
+  if not sharing() or not next(heard) then return end
   local now=GetTime()
+  if (not lastRepair or now-lastRepair>=15) and (not lastRequest or now-lastRequest>=5) then
+    for key,peer in pairs(peers) do
+      if heard[key] and QT.ProgressIncomplete(peer,now) then
+        lastRepair=now
+        QT.ResyncParty()
+        break
+      end
+    end
+  end
+  if not QT.lastQuests then return end
   sendBind(now)
   if QT.ProgressPending() or QT.ProgressDue()
       or (dirty and (not QT.nextPartyCheck or now>=QT.nextPartyCheck)) then

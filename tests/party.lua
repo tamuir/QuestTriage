@@ -847,4 +847,112 @@ do
     g.now=g.now+6
   end
 end
+-- Reload while the panel is hidden. The old peers already know the sender,
+-- so discovery alone used to leave the reloaded client waiting for a heartbeat.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  local function tick()
+    for _,p in ipairs(g.members) do
+      p.qt.lastQuests={{questID=101,isComplete=true}}
+      p.qt.PartyTick()
+    end
+    g:flush()
+  end
+  tick()
+  for _,p in ipairs(g.members) do
+    g.now=g.now+7
+    p:load()
+    p.locked=true
+    local sent=g.sent
+    p:event("PLAYER_ENTERING_WORLD",false,true)
+    tick()
+    assert(g.sent==sent)
+    p.locked=false
+    p.qt.PartyTick(); g:flush()
+    tick()
+    for _,other in ipairs(g.members) do
+      assert(other.qt.HasPartyPeer() and other.qt.PartyMembers()[1].log[101].ready,"reload stalled sync")
+      assert(other.prompts==1,"reload repeated consent")
+    end
+  end
+end
+
+-- All four receivers lose the last page. Keep the prior log until the
+-- replacement completes. A request from one member covers the whole party.
+do
+  local g=party(5)
+  local a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  a.qt.lastQuests={{questID=101}}
+  a.qt.PartyTick(); g:flush()
+  for i=1,25 do a.qt.lastQuests[i]={questID=i+100,objectives={{have=4,need=4}},isComplete=true} end
+  g.now=g.now+4
+  a.qt.PartyLogChanged()
+  a.qt.PartyTick(); g:flush()
+  assert(a.qt.ProgressPending())
+  g.now=g.now+1
+  a.qt.PartyTick()
+  assert(not a.qt.ProgressPending())
+  g.queue={}
+  local sent=g.sent
+  for _,p in ipairs(a.others) do
+    p.qt.PartyTick()
+    assert(not p.qt.PartyMembers()[1].log[101].ready)
+  end
+  assert(g.sent==sent,"requested a retry while pages were in flight")
+  g.now=g.now+7
+  b.combat=true
+  b.qt.PartyTick()
+  assert(g.sent==sent)
+  b.combat=false
+  for _,p in ipairs(a.others) do
+    p.qt.PartyTick()
+    if p==b then assert(g.queue[1] and g.queue[1].msg=="?","no recovery request") end
+    g:flush()
+  end
+  assert(g.sent==sent+5,"duplicate requests for one lost page")
+  for i=1,2 do g.now=g.now+1; a.qt.PartyTick(); g:flush() end
+  for _,p in ipairs(a.others) do assert(p.qt.PartyMembers()[1].log[125].ready) end
+  sent=g.sent
+  g.now=g.now+18
+  for _,p in ipairs(g.members) do p.qt.PartyTick(); g:flush() end
+  assert(g.sent==sent,"repeated a completed repair")
+end
+-- A maximum-sized slow batch gets its full send window. If a request goes
+-- unanswered there is no loop, and opting out cancels outstanding recovery.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  local function page(gen,i)
+    a:event("CHAT_MSG_ADDON","QTLevel1","S:"..gen..":"..i..":16:"..i.."=1;","PARTY","Player2-East")
+  end
+  local sent=g.sent
+  for i=1,16 do
+    page(1,i)
+    g.now=g.now+1
+    if i==8 then g.now=g.now+2 end
+    a.qt.PartyTick()
+  end
+  assert(g.sent==sent and a.qt.PartyMembers()[1].log[16].ready)
+  page(2,1)
+  g.now=g.now+21
+  a.qt.PartyTick()
+  assert(g.sent==sent+1)
+  g.now=g.now+22
+  a.qt.PartyTick()
+  assert(g.sent==sent+1,"unanswered request repeated")
+  page(3,1)
+  a.qt.SetPartySharing(false)
+  sent=g.sent
+  g.now=g.now+22
+  a.qt.PartyTick()
+  assert(g.sent==sent)
+end
 print("Party simulation passed (2-5 players)")

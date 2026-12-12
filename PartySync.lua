@@ -117,5 +117,11 @@ function QT.ReceiveProgress(peer,msg)
   end
 end
 
+function QT.ProgressIncomplete(peer,now)
+  local batch=peer.batch
+  -- Allow one second per page plus scheduling and network slack.
+  return batch and not batch.requested and now-batch.at>=batch.n+4
+end
+
 function QT.ProgressDue() return GetTime()-lastFull>=30 end
 function QT.ProgressPending() return pending~=nil end
