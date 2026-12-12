@@ -1,7 +1,12 @@
 -- Bounded numeric snapshots. Never transmit character names, quest text, locations or money.
 local _, QT = ...
 local PAGE, MAX_PAGES = 210, 16
-local generation, previous, lastFull, pending, index = 0, nil, -60
+local SEQUENCES, LOG_TTL = 100000, 50
+local previous, lastFull, pending, index, generation = nil, -60
+
+function QT.ProgressFresh(peer,now)
+  return peer.logAt and now-peer.logAt<LOG_TTL
+end
 local function count(n)
   if issecretvalue(n) or not n or type(n)~="number" then return 0 end
   return math.min(99999, math.max(0,math.floor(n)))
@@ -44,7 +49,9 @@ function QT.SendProgress(quests)
     local signature=table.concat(pages)
     if previous==signature and GetTime()-lastFull<30 then return end
     previous,lastFull=signature,GetTime()
-    generation=(generation+1)%100000
+    -- Only our outgoing counter survives a UI reload. No peer data is saved.
+    generation=(count(QuestTriageCharDB.partySequence)+1)%SEQUENCES
+    QuestTriageCharDB.partySequence=generation
     pending,index=pages,1
   end
   local msg=table.concat({"S",generation,index,#pending,pending[index]},":")
@@ -74,26 +81,38 @@ local function decode(body)
   return log
 end
 
+-- Compare serial numbers on a ring so 0 follows 99999.
+local function newer(gen,last)
+  local delta=(gen-last)%SEQUENCES
+  return delta>0 and delta<SEQUENCES/2
+end
+
 -- Out-of-order pages stay private until all pages of one generation arrive.
 function QT.ReceiveProgress(peer,msg)
   local gen,i,n,body=msg:match("^S:(%d+):(%d+):(%d+):(.*)$")
   if not gen or #gen>5 or #i>2 or #n>2 or #body>PAGE then return end
-  i,n=tonumber(i),tonumber(n)
+  gen,i,n=tonumber(gen),tonumber(i),tonumber(n)
   if i<1 or i>n or n>MAX_PAGES or (body=="" and n~=1)
       or (body~="" and (body:sub(-1)~=";" or body:sub(1,1)==";" or body:find(";;"))) then return end
+  local now=GetTime()
+  -- Allow an older client with a reset counter to recover after expiry.
+  if peer.sequence and (gen==peer.sequence or (QT.ProgressFresh(peer,now) and not newer(gen,peer.sequence))) then return end
   local batch=peer.batch
-  if not batch or batch.gen~=gen or GetTime()-batch.at>15 then
-    batch={gen=gen,n=n,at=GetTime(),pages={},received=0}
+  if batch and now-batch.at>MAX_PAGES+8 then batch=nil end
+  if not batch or batch.gen~=gen then
+    if batch and not newer(gen,batch.gen) then return end
+    batch={gen=gen,n=n,at=now,pages={},received=0}
     peer.batch=batch
   end
   if batch.n~=n or batch.pages[i] then return end
   batch.pages[i],batch.received=body,batch.received+1
   if batch.received==n then
+    peer.batch=nil
     local signature=table.concat(batch.pages)
-    local log=decode(signature)
+    local changed=signature~=peer.signature or not QT.ProgressFresh(peer,now)
+    local log=signature==peer.signature and peer.log or decode(signature)
     if not log then return end
-    local changed=signature~=peer.signature
-    peer.log,peer.logAt,peer.signature=log,GetTime(),signature
+    peer.sequence,peer.log,peer.logAt,peer.signature=gen,log,now,signature
     return changed
   end
 end

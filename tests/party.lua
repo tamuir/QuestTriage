@@ -802,4 +802,49 @@ do
   g.now=g.now+31
   assert(plan().jobs[1].id==103 and not qt.catchUp)
 end
+-- Delayed messages must not revive old progress, even across sequence wrap.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  local function receive(s)
+    a:event("CHAT_MSG_ADDON","QTLevel1","S:"..s,"PARTY","Player2-East")
+  end
+  local function log() return a.qt.PartyMembers()[1].log end
+  receive("99999:1:1:101=01/5;")
+  receive("0:2:2:102=02/5;")
+  receive("99999:1:1:101=01/5;")
+  receive("0:1:2:101=15/5;")
+  assert(log()[101].ready and log()[102],"older progress displaced a newer batch")
+  receive("99999:1:1:101=01/5;")
+  assert(log()[101].ready,"delayed progress replaced a completed update")
+  receive("3:1:1:101=06/5;")
+  receive("1:1:1:101=03/5;")
+  assert(log()[101].left==2,"invalid data advanced the sequence")
+  g.now=g.now+40
+  receive("1:1:1:101=03/5;")
+  g.now=g.now+11
+  assert(not log(),"replay kept an expired snapshot alive")
+  receive("2:1:1:101=03/5;")
+  assert(log()[101].left==2)
+end
+
+-- The sender continues its sequence across /reload, including rollover.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  b.db.partySequence=99998
+  for i=1,3 do
+    if i>1 then b:load(); b.qt.ResyncParty(); g:flush() end
+    b.qt.lastQuests={{questID=101,objectives={{have=i,need=5}}}}
+    b.qt.PartyTick()
+    assert(g.queue[1].msg:match("^S:"..((99998+i)%100000)..":"))
+    g:flush()
+    assert(a.qt.PartyMembers()[1].log[101].have==i)
+    g.now=g.now+6
+  end
+end
 print("Party simulation passed (2-5 players)")

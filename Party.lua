@@ -247,7 +247,7 @@ function QT.PartyMembers()
     local m={name=key or unit,online=online,leader=not issecretvalue(leader) and leader}
     if not issecretvalue(near) and not issecretvalue(checked) and checked then m.near=near end
     if online and peer then
-      m.log=peer.logAt and GetTime()-peer.logAt<50 and peer.log or nil
+      m.log=QT.ProgressFresh(peer,GetTime()) and peer.log or nil
       if peer.at and GetTime()-peer.at<30 then m.id,m.left=peer.id,peer.left end
       m.active=m.log or m.id
       if peer.bindAt and GetTime()-peer.bindAt<25 and peer.inn>0 then
@@ -332,7 +332,7 @@ function QT.PartyCanFly(from,to)
     local online=not UnitIsConnected or UnitIsConnected(unit)
     if not issecretvalue(online) and online and peer then
       local route=peer.routes and peer.routes[from]
-      if (peer.at and GetTime()-peer.at<30) or (peer.logAt and GetTime()-peer.logAt<50)
+      if (peer.at and GetTime()-peer.at<30) or QT.ProgressFresh(peer,GetTime())
           or (route and GetTime()-route.at<=45) then
         if not route or not route[to] or GetTime()-route.at>45 then return false end
         any=true
