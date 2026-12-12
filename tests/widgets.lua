@@ -10,6 +10,10 @@ local function widget()
     SetVerticalScroll=function(self,y) self.offset=y end,
     GetVerticalScroll=function(self) return rawget(self,"offset") or 0 end,
     SetText=function(self,text) self.label=text end,
+    SetSize=function(self,w,h) self.width,self.height=w,h end,
+    SetPoint=function(self,anchor,x,y)
+      if anchor=="TOPLEFT" and type(x)=="number" then self.x,self.y=x,y end
+    end,
     SetWidth=function(self,w) self.width=w end,
     SetHeight=function(self,h) self.height=h end,
     GetFont=function() return "test",12 end, GetFrameLevel=function() return 1 end,

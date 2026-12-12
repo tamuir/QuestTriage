@@ -276,12 +276,13 @@ do
   g:roster()
   assert(not a.popup and not b.popup and not a.db.partyAsked)
 end
--- The interactive preview uses the actual panel with a fake roster and never sends.
-for size=2,5 do
+-- Exercise both layouts, using the actual row buttons and their click handlers.
+local function checkLayout(size,compact)
   local g=party(1)
   local p=g.members[1]
   g:roster()
   p.qt.lastQuests={{questID=122,title="Done",isComplete=true},{questID=123,title="The Hunt",objectives={{have=1,need=2},{have=2,need=12}}}}
+  p.env.QuestTriageDB.opts.compact=compact
   local original={style="hero",text="Real next step"}
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
@@ -300,13 +301,26 @@ for size=2,5 do
     if scene==3 then assert(rows[2].right==size.."/"..size.." ready") end
     if scene==4 then assert(rows[size+2].right=="Not listed") end
     if scene==6 then assert(rows[size+2].right=="Offline") end
-    cmd("party next")
+    local left,right
+    for _,button in ipairs(p.env.buttons) do
+      if button:IsShown() and button.kind=="party" then
+        if button.data.op=="next" then left=button elseif button.data.op=="stop" then right=button end
+      end
+    end
+    assert(left and right and left.y==right.y and left.x+left.width+4==right.x)
+    assert(right.x+right.width==(compact and 278 or 296))
+    left:OnClick("LeftButton")
   end
   p.qt.PartyClick({op="fold"})
   assert(#p.qt.lastSpecs==4)
   cmd("party stop")
   assert(#p.qt.lastSpecs==3 and p.qt.lastSpecs[1]==original and p.qt.lastSpecs.fightIndex==3)
   assert(g.sent==0 and not p.db.sharePlan and not p.qt.partyDemo and not p.env.QuestTriageFrame:IsShown())
+end
+
+for size=2,5 do
+  checkLayout(size,true)
+  checkLayout(size,false)
 end
 
 -- Live preview follows real credits, keeps demo credits local and never enters transport.
