@@ -608,6 +608,22 @@ function QT.RouteEligible(q, level, race, faction, done)
   return true
 end
 
+local function objectiveStep(q,work)
+  -- Area membership alone says nothing about distance to the next spawn.
+  local step={icon="objective",questID=q.questID,key="do:"..q.questID,loc=q.loc,work=work,
+    text=L["Go do %s"]:format(q.title)}
+  if q.inArea then
+    step.areaTitle=q.title
+    local objectives=q.objectives
+    if objectives and #objectives==1 and (objectives[1].need or 0)>0 then
+      local o=objectives[1]
+      step.count=(o.have or 0).."/"..o.need
+      step.detail=o.text
+    end
+  end
+  return step
+end
+
 local function makeJob(id, q, held, complete)
   local steps = {}
   local title = held and held.title or q.title
@@ -630,10 +646,7 @@ local function makeJob(id, q, held, complete)
       local credits=0
       for _,obj in ipairs(held.objectives or {}) do credits=credits+math.max(0,(obj.need or 0)-(obj.have or 0)) end
       local estimate=math.max(work * math.max(1,#q.camps),credits * 20 / groupSpeed)
-      -- A quest area can include the giver. Route to the actual objective
-      -- so both the outbound and return legs reflect the walk.
-      step("objective", held.loc, L["Go do %s"]:format(title), held.secondsLeft or estimate, "do:")
-      steps[#steps].inArea=held.inArea
+      steps[#steps+1]=objectiveStep(held,held.secondsLeft or estimate)
     else
       for _, camp in ipairs(q.camps) do
         if not step("objective", location(camp), L["%s · %s"]:format(title, camp[4]), work, "do:") then return end
@@ -831,8 +844,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
         if finish then
           local remaining=math.max(1,75*(1-QT.Progress(q)))
           table.insert(jobs,{id=q.questID,title=q.title,xp=q.xp,steps={
-            {icon="objective",questID=q.questID,key="do:"..q.questID,text=L["Go do %s"]:format(q.title),
-              loc=q.loc,inArea=q.inArea,work=q.secondsLeft or remaining},
+            objectiveStep(q,q.secondsLeft or remaining),
             {icon="turnin",questID=q.questID,key="end:"..q.questID,text=L["Hand in %s"]:format(q.title),loc=finish,work=6}}})
         end
       end
@@ -952,10 +964,12 @@ function QT.PowerAction(plan, player)
         break
       end
     end
-  elseif first.inArea and loc and loc.yards and not reason then
+  elseif first.areaTitle and loc and loc.yards and not reason then
     local distance=L["%s yd"]:format(QT.Commas(floor(loc.yards+0.5)))
     if loc.dir then distance=distance.." "..loc.dir end
-    tripSummary=loc.name and loc.name.." · "..distance or distance
+    if first.count then distance=first.count.." · "..distance end
+    if first.detail and first.detail~="" then tip[#tip+1]=first.detail end
+    tripSummary=loc.name and loc.name~=first.areaTitle and loc.name.." · "..distance or distance
   elseif first.bagReady then
     stepDetail=L["quest item in bags"]
   elseif first.icon=="pickup" and plan.singles and not reason then
@@ -963,7 +977,7 @@ function QT.PowerAction(plan, player)
   elseif first.travel and not first.reason and plan.steps[2] and plan.steps[2].loc and plan.steps[2].loc.name then
     stepDetail=L["Next: %s"]:format(plan.steps[2].loc.name)
   end
-  return { text=first.text, planned=true, stepDetail=stepDetail, tripSummary=tripSummary, icon=first.icon=="flight" and "flight" or first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
+  return { text=first.areaTitle or first.text, planned=true, stepDetail=stepDetail, tripSummary=tripSummary, icon=first.icon=="flight" and "flight" or first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
     loc=loc, kind=loc and "goto" or "quest", data=first.questID, key=first.key, skips=first.icon=="pickup" and {{questID=first.questID,title=QT.RouteQuests[first.questID] and QT.RouteQuests[first.questID].title or first.text}} or nil,
     questID=first.questID, tip=tip }
 end

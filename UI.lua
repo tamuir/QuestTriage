@@ -1089,7 +1089,7 @@ function QT.Render()
         { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
           committed = QuestTriageCharDB.committed, death = death, hearth = hearth, flight = flight, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
           compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
-        pickups and QT.PickupGroups(pickups, player, hidden))
+        pickups and QT.PickupGroups(pickups, player, hidden, powerMode and lastOrigin and lastOrigin.inst))
       if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
         sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
       end

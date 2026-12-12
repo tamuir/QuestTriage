@@ -433,14 +433,16 @@ QT.PICKUP_MIN = 3
 -- Quests you can pick up, grouped by giver: nearest first, then closest to your level.
 -- Only ones worth doing now: required level met, not grey, at most MAX_LEVELS_ABOVE over you.
 -- pickups (from Guide.lua): { questID, title, level, requiredLevel, isGroup, giver = loc }; hidden = { [questID] = true }
-function QT.PickupGroups(pickups, player, hidden)
+-- A Power Leveling sidebar can restrict filler rows to the current continent.
+-- Actual travel planning still sees every offer, including connecting routes.
+function QT.PickupGroups(pickups, player, hidden, playerInst)
   local groups, byKey = {}, {}
   local low = player.level - (player.greenRange or 5)
   for _, p in ipairs(pickups or {}) do
     local lvl = p.level or player.level
     local ok = (p.requiredLevel or 0) <= player.level and lvl >= low and lvl <= player.level + QT.MAX_LEVELS_ABOVE
       and not (hidden and hidden[p.questID])
-    if ok and p.giver then
+    if ok and p.giver and (not playerInst or not p.giver.inst or playerInst==p.giver.inst) then
       local key = (p.giver.name or "?") .. "|" .. (p.giver.zone or "")
       local g = byKey[key]
       if not g then g = { key = key, giver = p.giver, quests = {} }; byKey[key] = g; table.insert(groups, g) end
@@ -1174,8 +1176,9 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     if b.id == "now" and groups and #groups > 0 then
       local pick = {}
       for _, g in ipairs(groups) do
-        if g.key ~= nextStep.giverKey then
-          local single = #g.quests == 1 and g.quests[1]
+        local single = #g.quests == 1 and g.quests[1]
+        local onCard = single and nextStep.planned and nextStep.icon=="pickup" and nextStep.questID==single.questID
+        if not onCard and g.key ~= nextStep.giverKey then
           table.insert(pick, { style = "item", icon = "pickup", kind = "goto", loc = g.giver, tip = pickupTip(g),
             text = (single and string.format("[%d] %s", single.level or 0, single.title or "?")
               or string.format("%s  %s", g.giver.name or "?", colored("ffc8c8c8", L["%d quests"]:format(#g.quests))))

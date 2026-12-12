@@ -153,7 +153,7 @@ do
   for _,compact in ipairs({true,false}) do
     local card=QT.BuildRows(QT.Triage(log,me),me,{}, {style="power",compact=compact,plan=plan})[1]
     assert(card.key=="do:459" and card.loc.name=="Grell" and card.yards==78)
-    assert(card.sub:find("Grell") and card.sub:find("78 yd SW"),card.sub)
+    assert(card.text=="The Woodland Protector" and card.sub=="Grell · 0/8 · 78 yd SW",card.sub)
   end
   local other={questID=999999,title="Local hunt",level=1,xp=250,inArea=true,loc=grell,objectives={{have=0,need=8}}}
   ns.QuestFinisher=function() return point(-4,"Tarindrella") end
@@ -170,6 +170,15 @@ do
   local stops=ns.RouteRows(together,1)
   assert(#stops==4 and stops[4].xp==500 and #stops[4].checks==2)
   assert(ns.PowerAction(together,me).tripSummary:find("500 XP"))
+  local otherSide=point(900,"Far away")
+  otherSide.inst,otherSide.zone,otherSide.yards=2,"Elwynn Forest",nil
+  local sidebar={offers[1],{questID=1,title="Applejack Still",level=1,giver=otherSide}}
+  local groups=QT.PickupGroups(sidebar,me,db.hidden,start.inst)
+  assert(#groups==1 and groups[1].quests[1]==offers[1])
+  assert(#QT.PickupGroups(sidebar,me,db.hidden)==2,"other styles keep their pickup suggestions")
+  local panel=QT.BuildRows(QT.Triage(log,me),me,{}, {style="power",plan=together},groups)
+  assert(panel[1].questID==97977)
+  for _,r in ipairs(panel) do assert(r.style~="item" or r.questID~=97977,"duplicate Next pickup") end
   offers[1].event="Festival"
   assert(not route(offers).singles[97977])
   offers[1].event,offers[1].isGroup=nil,true
