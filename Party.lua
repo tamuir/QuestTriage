@@ -143,7 +143,8 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       or prefix~="QTLevel1" or channel~="PARTY" or type(sender)~="string" or type(msg)~="string" or #msg>250 then return end
   if not IsInGroup() or IsInRaid() then return end
   local greeting=msg=="H" or msg=="A"
-  if msg~="X" and restricted() then
+  -- Withdrawal messages only discard data and never send a response.
+  if msg~="X" and msg~="Q:0:-1" and restricted() then
     if greeting then retryHello=true end
     return
   end
@@ -222,9 +223,12 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         peers[key]=peer
         heard[key]=true
         local changed=peer.id~=id or peer.left~=left or not peer.at or GetTime()-peer.at>=30
-        peer.id,peer.left,peer.at=id,left,GetTime()
+        -- A route only applies to the current report. A sender without a
+        -- nearby departure sends no R, so retire the previous confirmation.
+        peer.id,peer.left,peer.at,peer.routes=id,left,GetTime(),nil
         if changed then checkDirections(); refresh() end
       else
+        if not peer.at or GetTime()-peer.at>=30 then return end
         local from, destinations=msg:match("^R:(%d+):([%d,]*)$")
         if from and #from<=9 and not destinations:find("^,") and not destinations:find(",$") and not destinations:find(",,") then
           local route={at=GetTime()}

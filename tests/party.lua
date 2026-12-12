@@ -997,4 +997,28 @@ do
   a.qt.PartyTick(); g:flush()
   assert(not b.qt.PartyFocus() and not b.qt.PartyCanFly(25,77))
 end
+-- A follower in combat can discard withdrawn directions without replying.
+-- Old flight data must not become usable again on leaving combat.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  a:report(101,2); g:flush()
+  assert(b.qt.PartyFocus()==101 and b.qt.PartyCanFly(25,77))
+  b.combat=true
+  local sent=g.sent
+  a.qt.SetShown(false)
+  a.qt.PartyTick(); g:flush()
+  assert(g.sent==sent+1)
+  b.combat=false
+  b:event("CHAT_MSG_ADDON","QTLevel1","R:25:77","PARTY","Player1-West")
+  assert(not b.qt.PartyFocus() and not b.qt.PartyCanFly(25,77),"old plan returned after combat")
+  a:report(101,2); g:flush()
+  assert(b.qt.PartyCanFly(25,77))
+  a.db.travel.routes={}
+  g.now=g.now+11
+  a:report(102,2); g:flush()
+  assert(b.qt.PartyFocus()==102 and not b.qt.PartyCanFly(25,77),"retained a previous departure")
+end
 print("Party simulation passed (2-5 players)")
