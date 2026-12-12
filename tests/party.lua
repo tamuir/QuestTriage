@@ -370,6 +370,42 @@ do
   b.db.partyMode="leader"
   assert(pick().seconds==plan.seconds)
 end
+-- Equal rewards can imply very different completion times for the group.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local me={level=16}
+  local log={{questID=101,title="North",xp=100,isComplete=true,loc=at(110)},
+    {questID=102,title="South",xp=100,isComplete=true,loc=at(-100)}}
+  local function pick()
+    return a.qt.BuildPowerPlan(me,a.qt.Triage(log,me),{},at(0),{speed=7,edges={}})
+  end
+  local function send(p,left)
+    p.qt.lastQuests={{questID=101,isComplete=left==0,objectives={{have=10-left,need=10}}}}
+    p.qt.PartyLogChanged()
+    p.qt.PartyTick()
+    g:flush()
+  end
+  send(b,1); send(c,10)
+  assert(pick().jobs[1].id==102,"include the slowest teammate")
+  c.far=true
+  local route=pick()
+  assert(route.jobs[1].id==101 and route.groupXP==200 and route.xp==100)
+  assert(math.abs(route.groupSeconds-route.seconds-7.5)<0.01)
+  c.far=false
+  g.now=g.now+4
+  send(c,1)
+  route=pick()
+  assert(route.groupXP==300 and math.abs(route.groupSeconds-route.seconds-7.5)<0.01)
+  a.db.partyMode="independent"
+  assert(not pick().groupXP)
+  a.qt.SetPartySharing(false)
+  assert(pick().jobs[1].id==102 and not pick().groupXP)
+end
+
 -- Existing users must consent to the larger payload. Check restricted delivery and retry.
 do
   local g=party(2)

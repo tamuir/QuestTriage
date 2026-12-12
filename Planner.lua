@@ -201,12 +201,19 @@ local function assess(jobs, origin, travel, keep, previous)
   if keep and stages[1] and stages[1].key == keep then
     score = math.min(score * 1.15, reward / math.max(1, secs - SWITCH_SECONDS))
   end
-  local bonus=0
+  -- Use party estimates only for ranking. XP, the level threshold and personal
+  -- ETA still describe the local character. Keep the same switching penalty.
+  local extra,delay=0,0
   for _,job in ipairs(jobs) do
-    if job.partyBonus then bonus=bonus+job.xp*job.partyBonus end
+    extra=extra+(job.partyXP or 0)
+    delay=delay+(job.partyDelay or 0)
   end
-  if bonus>0 and reward>0 then score=score*(1+bonus/reward) end
-  return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used }
+  if extra>0 and reward>0 then
+    local factor=(1+extra/reward)*secs/math.max(1,secs+delay)
+    score=score*math.min(1.75,factor)
+  end
+  return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used,
+    groupXP=extra>0 and reward+extra or nil, groupSeconds=extra>0 and secs+delay or nil }
 end
 
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
@@ -343,7 +350,7 @@ function QT.PlanTrips(jobs, origin, travel, keep)
       local steps={}
       for _,s in ipairs(parent.steps) do table.insert(steps,s) end
       for _,s in ipairs(child.steps) do table.insert(steps,s) end
-      local chain=assess({{id=parent.id,xp=parent.xp+child.xp,steps=steps}},origin,search,keep)
+      local chain=assess({{id=parent.id,xp=parent.xp+child.xp,partyXP=parent.partyXP,partyDelay=parent.partyDelay,steps=steps}},origin,search,keep)
       if chain and chain.score>best.score then chain.jobs={parent,child}; best=chain end
     end
     for j = i + 1, math.min(8, #ranked) do
@@ -666,6 +673,34 @@ function QT.CatchUpJob(target,jobs,origin,level,race,faction,done)
   return best
 end
 
+-- One estimate per candidate, outside the repeated trip search. Nearby peers
+-- share the travel leg. Use local reward as a proxy, since XP varies by level.
+local function groupWork(job,held,peers)
+  local count,slowest=0,0
+  for _,m in ipairs(peers) do
+    local p=m.active and m.near and QT.PeerProgress(m,job.id)
+    if p then
+      count=count+1
+      if p.need and p.need>0 and not p.ready then
+        slowest=math.max(slowest,p.left/p.need)
+      end
+    end
+  end
+  if count==0 then return end
+  job.partyXP=job.xp*count
+  if slowest==0 or not held then return end
+  local work=0
+  for _,s in ipairs(job.steps) do
+    if s.icon=="objective" then work=work+s.work end
+  end
+  local own=QT.PartyProgress(held)
+  local fraction=own.need>0 and own.left/own.need or 0
+  -- When the player is already done, use the catalog's default camp time.
+  -- Work happens in parallel, so only the slowest remaining fraction counts.
+  local full=fraction>0 and work>0 and work/fraction or 75
+  job.partyDelay=math.max(0,slowest*full-work)
+end
+
 -- Compare currently eligible offers and accepted quests using the character's observed state.
 function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if not origin or player.level >= 60 then return end
@@ -766,19 +801,9 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   end
   local mode=QT.PartyMode()
   if not goalOnly and mode=="together" and db.sharePlan then
-    -- Bound the preference to 35%. Keep actual XP, ETA and level thresholds unchanged.
     local peers=QT.PartyMembers()
     if peers then
-      for _,job in ipairs(jobs) do
-        local shared,near=0,0
-        for _,m in ipairs(peers) do
-          if m.active and m.near then
-            near=near+1
-            if QT.PeerProgress(m,job.id) then shared=shared+1 end
-          end
-        end
-        if shared>0 then job.partyBonus=0.35*shared/near end
-      end
+      for _,job in ipairs(jobs) do groupWork(job,held[job.id],peers) end
     end
   end
   local focus = not goalOnly and mode~="independent" and db.sharePlan and QT.PartyFocus()
@@ -842,6 +867,10 @@ function QT.PowerAction(plan, player)
   local first = plan.steps[1]
   local lo, hi = QT.LevelBand(player.level)
   local tip = { L["Levels %d–%d · estimated trip: %d min"]:format(lo, hi, math.ceil(plan.seconds / 60)) }
+  if plan.groupXP then
+    table.insert(tip,L["Nearby group estimate · %s XP in ~%d min"]:format(QT.Commas(plan.groupXP),math.ceil(plan.groupSeconds/60)))
+    table.insert(tip,L["Uses your reward per player and the slowest shared objective."])
+  end
   if plan.gap then
     table.insert(tip,L["%s XP needed · %s XP on this trip"]:format(QT.Commas(plan.gap),QT.Commas(plan.xp)))
     if plan.readySeconds and math.ceil(plan.readySeconds/60)>math.ceil(plan.seconds/60) then

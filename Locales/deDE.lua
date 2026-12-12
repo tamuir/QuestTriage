@@ -419,3 +419,6 @@ L["Party preview"] = "Gruppenvorschau"
 L["Simulated party"] = "Simulierte Gruppe"
 
 L["%d/%d ready"] = "%d/%d bereit"
+
+L["Nearby group estimate · %s XP in ~%d min"] = "Gruppe in der Nähe · ca. %s EP in ~%d Min."
+L["Uses your reward per player and the slowest shared objective."] = "Schätzung anhand deiner Belohnung pro Spieler und des langsamsten gemeinsamen Ziels."
