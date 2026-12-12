@@ -1068,4 +1068,76 @@ do
   g.now=g.now+51
   assert(plan().steps[1].travel,"stale objective data held the route")
 end
+-- Objective details stay local to the panel. Paging eight objectives must
+-- not rerun the planner, alter skip behavior or send another message.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=a.qt
+  local function job(have)
+    local q={title="Supplies",questID=777,objectives={}}
+    for i=1,8 do q.objectives[i]={have=have,need=5,text="Supply "..i..": "..have.."/5"} end
+    return q
+  end
+  b.qt.lastQuests={job(2)}
+  c.qt.lastQuests={job(3)}
+  b.qt.PartyTick(); c.qt.PartyTick(); g:flush()
+  qt.lastQuests={job(4)}
+  local sent=g.sent
+  qt.Render=function() error("details should not replan") end
+  local function button(rows,op)
+    for i,r in ipairs(rows) do if r.data and r.data.op==op then return r,i end end
+  end
+  qt.PartyClick({op="fold",value=false})
+  local rows=qt.PartyRows(qt.lastQuests)
+  local details,i=button(rows,"needs")
+  assert(details.right=="Objectives" and #details.tip==9 and rows[i+1].style~="note")
+  qt.PartyClick(details.data)
+  rows=qt.PartyRows(qt.lastQuests)
+  assert(rows[i].right=="1/3" and rows[i+1].text=="Supply 1 · You (1), Player2 (3), Player3 (2)")
+  for n=2,3 do
+    qt.PartyClick(rows[i+4].data)
+    rows=qt.PartyRows(qt.lastQuests)
+    assert(rows[i].right==n.."/3" and rows[i+1].text:find("Supply "..(3*n-2)))
+  end
+  a.combat=true
+  qt.PartyClick(rows[i].data)
+  a.combat=false
+  assert(qt.PartyRows(qt.lastQuests)[i].right=="3/3")
+  qt.PartyClick(rows[i].data)
+  assert(qt.PartyRows(qt.lastQuests)[i+1].style~="note")
+  qt.lastQuests[1].objectives[1].text="SECRET"
+  assert(not button(qt.PartyRows(qt.lastQuests),"needs"),"unavailable label was displayed")
+  assert(g.sent==sent)
+end
+
+-- Practice the same control solo using the real buttons and both layouts.
+for _,compact in ipairs({false,true}) do
+  local g=party(1)
+  local p=g.members[1]
+  g:roster()
+  p.env.QuestTriageDB.opts.compact=compact
+  local qt=p.qt
+  qt.lastSpecs={{style="hero",text="Next"}}
+  qt.lastQuests={}
+  p.env.SlashCmdList.QUESTTRIAGE("party demo 3 2")
+  local function click()
+    for _,b in ipairs(p.env.buttons) do
+      if b:IsShown() and b.kind=="party" and b.data.op=="needs" then b:OnClick("LeftButton"); return end
+    end
+    error("no objective button")
+  end
+  local before=#qt.lastSpecs
+  click()
+  assert(#qt.lastSpecs==before+2)
+  local rows=qt.PartyRows()
+  assert(rows[8].text:find("Wolf pelts · Arwyn") and rows[9].text:find("Boar tusks · Thoran"))
+  click()
+  assert(#qt.lastSpecs==before)
+  qt.StopPartyDemo()
+  assert(g.sent==0 and not p.db.sharePlan)
+end
 print("Party simulation passed (2-5 players)")

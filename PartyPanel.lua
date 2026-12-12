@@ -2,8 +2,10 @@
 local _,QT=...
 local L=QT.L
 local folded,selected,page,compactFolded
+local details={}
 function QT.ResetPartyView()
   folded,selected,page,compactFolded=nil,nil,nil,nil
+  details={}
 end
 
 -- Folding the whole panel should tuck away party details without changing
@@ -25,15 +27,16 @@ local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Mis
   L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
 
--- Copy only numeric goals into the preview. No simulated values reach the real quest log.
+-- Use local labels and numeric goals. No simulated values reach the real quest log.
 local function demoQuest(d,player,ready)
   local objectives={}
+  local focus=d.scene==2 and player>0 and (d.focus+player-2)%#d.goals+1 or d.focus
   for i,need in ipairs(d.goals) do
     local have=need
-    if not ready and i==d.focus then
+    if not ready and i==focus then
       have=math.max(0,need-math.max(1,math.ceil(need*(0.15+player*0.12))))
     end
-    objectives[i]={have=have,need=need}
+    objectives[i]={have=have,need=need,text=d.labels[i]}
   end
   return {questID=d.id,title=d.title,isComplete=ready,objectives=objectives}
 end
@@ -42,7 +45,7 @@ local function demoGroup(d)
   local list={}
   for i=1,d.size-1 do
     local last=i==d.size-1
-    local ready=d.scene==3 or (d.scene==2 and (not last or d.resolved))
+    local ready=d.scene==3 or (d.scene==2 and ((not last and #d.goals==1) or d.resolved))
     local p=QT.PartyProgress(demoQuest(d,i,ready))
     local online=d.scene~=6 or not last
     list[i]={name=names[i],near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=online,
@@ -68,6 +71,29 @@ end
 
 local function action(rows,text,op,data,tip)
   rows[#rows+1]={style="party",text=text,kind="party",data={op=op,value=data},tip=tip}
+end
+
+-- Reuse the status line and show at most three objectives at a time.
+-- The preview owns its own open page and cannot change a real party view.
+local function needsRow(rows,q,me,members,count,d)
+  local lines=QT.PartyNeeds(q,me,members)
+  if not lines then return false end
+  local view=d or details
+  local pages=math.ceil(#lines/3)
+  local current=view.detailID==q.questID and math.min(view.detailPage,pages)
+  local tip={L["Remaining by objective"]}
+  for _,line in ipairs(lines) do tip[#tip+1]=line end
+  action(rows,(current and "[-] " or "[+] ")..L["Still working · %d"]:format(count),"needs",q.questID,tip)
+  rows[#rows].right=current and pages>1 and current.."/"..pages or L["Objectives"]
+  if not current then rows[#rows].data.page=1; return true end
+  for i=(current-1)*3+1,math.min(current*3,#lines) do
+    rows[#rows+1]={style="note",text=lines[i]}
+  end
+  if pages>1 then
+    action(rows,L["Next page"],"needs",q.questID)
+    rows[#rows].data.page=current%pages+1
+  end
+  return true
 end
 
 -- Only the local character can authoritatively check its own quest history.
@@ -204,7 +230,7 @@ local function liveRows(d,quests,plan)
       if p.need>0 then
         local id=q.questID
         local old=d.counts[id]
-        local entry={id=id,title=q.title,me=p}
+        local entry={id=id,title=q.title,me=p,quest=q}
         list[#list+1]=entry
         now[id]=p.have
         if id==d.id then current=entry; entry.index=#list end
@@ -243,7 +269,8 @@ local function liveRows(d,quests,plan)
     else rows[#rows+1]={style="zone",text=q.title} end
     rows[#rows+1]=memberRow(L["You"],q.me)
     for _,m in ipairs(peers) do rows[#rows+1]=memberRow(m.name,m.log[q.id]) end
-    local hint,wait=QT.PartyAdvice(q.id,q.me,peers)
+    local hint,wait=QT.PartyAdvice(q.id,q.me,peers,q.quest)
+    if ready<d.size then needsRow(rows,q.quest,q.me,peers,d.size-ready,d) end
     if hint then
       d.hint=wait and L["Help your party · %s"]:format(hint) or hint
       rows[#rows+1]={style="note",text=d.hint,tip={q.title,hint},previewHint=true}
@@ -423,6 +450,7 @@ function QT.PartyRows(quests,plan)
   if not d and mode~="independent" then catchUp(rows,members,byID) end
   local id=(waiting and focus) or (byID[selected] and selected) or (byID[focus] and focus) or best or choices[1]
   local q=byID[id]
+  local me
   local missing,needed,ready=0,0,0
   if q then
     local nextID
@@ -430,7 +458,7 @@ function QT.PartyRows(quests,plan)
     if not d and #choices>1 and not waiting then
       action(rows,"›  "..q.title,"cycle",nextID,{L["Click to inspect another quest."]})
     elseif not d then rows[#rows+1]={style="zone",text=q.title} end
-    local me=QT.PartyProgress(q)
+    me=QT.PartyProgress(q)
     rows[#rows+1]=memberRow(L["You"],me)
     if me.ready then ready=1 else needed=1 end
   end
@@ -452,8 +480,11 @@ function QT.PartyRows(quests,plan)
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
     rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
+    if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
   elseif ready==#members+1 then rows[#rows+1]={style="zone",text=L["Everyone is ready."]}
-  elseif needed>0 then rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)} end
+  elseif needed>0 and not needsRow(rows,q,me,members,needed) then
+    rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)}
+  end
   if missing>0 then
     if not d and not InCombatLockdown() and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id) then
       action(rows,L["Share with party"],"share",id,{L["Missing from %d shared logs. Eligibility unknown."]:format(missing)})
@@ -499,6 +530,12 @@ end
 function QT.PartyClick(data)
   if InCombatLockdown() then return end
   local op,id=data.op,data.value
+  if op=="needs" then
+    local view=QT.partyDemo or details
+    view.detailID,view.detailPage=data.page and id or nil,data.page
+    QT.RefreshPartyRows()
+    return
+  end
   if QT.partyDemo then
     if op=="stop" then QT.StopPartyDemo(); return end
     if op=="fold" then
@@ -511,7 +548,7 @@ function QT.PartyClick(data)
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
-      QT.partyDemo.resolved=nil
+      QT.partyDemo.resolved,QT.partyDemo.detailID=nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()
@@ -571,19 +608,21 @@ function QT.PartyCommand(msg)
   scene=tonumber(scene) or 1
   if scene<1 or scene>#scenes then size=nil end
   if size and not IsInGroup() and not InCombatLockdown() then
-    local d={size=size,scene=scene,title=L["Training quest"],id=1,goals={10},focus=1}
+    local d={size=size,scene=scene,title=L["Training quest"],id=1,goals={6,4},focus=1,
+      labels={L["Wolf pelts"],L["Boar tusks"]}}
     for _,q in ipairs(QT.lastQuests or {}) do
       if not q.isComplete and q.questID and q.title then
-        local goals,focus={},nil
+        local goals,labels,focus={},{},nil
         for i,o in ipairs(q.objectives or {}) do
           if i>8 then break end
           if not issecretvalue(o.need) and type(o.need)=="number" and o.need>0 then
             goals[#goals+1]=o.need
+            if not issecretvalue(o.text) then labels[#goals]=o.text end
             if not focus or o.need>goals[focus] then focus=#goals end
           end
         end
         if focus and goals[focus]>1 then
-          d.title,d.id,d.goals,d.focus=q.title,q.questID,goals,focus
+          d.title,d.id,d.goals,d.focus,d.labels=q.title,q.questID,goals,focus,labels
           break
         end
       end

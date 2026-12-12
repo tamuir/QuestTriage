@@ -454,3 +454,8 @@ L["Training camp"] = "Übungslager"
 L["Back in range"] = "Wieder in Reichweite"
 L["Simulated regroup only. No map pin will be placed."] = "Nur eine Übung. Es wird keine Kartenmarkierung gesetzt."
 L["Back in sync"] = "Wieder synchron"
+
+L["Remaining by objective"] = "Noch offen je Ziel"
+L["Objectives"] = "Ziele"
+L["Wolf pelts"] = "Wolfsfelle"
+L["Boar tusks"] = "Eberhauer"
