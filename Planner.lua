@@ -569,7 +569,7 @@ function QT.RouteEligible(q, level, race, faction, done)
   return true
 end
 
-local function makeJob(id, q, held, complete, origin)
+local function makeJob(id, q, held, complete)
   local steps = {}
   local title = held and held.title or q.title
   local function step(icon, loc, label, work, key)
@@ -591,7 +591,10 @@ local function makeJob(id, q, held, complete, origin)
       local credits=0
       for _,obj in ipairs(held.objectives or {}) do credits=credits+math.max(0,(obj.need or 0)-(obj.have or 0)) end
       local estimate=math.max(work * math.max(1,#q.camps),credits * 20 / groupSpeed)
-      step("objective", held.inArea and origin or held.loc, L["Go do %s"]:format(title), held.secondsLeft or estimate, "do:")
+      -- A quest area can include the giver. Route to the actual objective
+      -- so both the outbound and return legs reflect the walk.
+      step("objective", held.loc, L["Go do %s"]:format(title), held.secondsLeft or estimate, "do:")
+      steps[#steps].inArea=held.inArea
     else
       for _, camp in ipairs(q.camps) do
         if not step("objective", location(camp), L["%s · %s"]:format(title, camp[4]), work, "do:") then return end
@@ -620,7 +623,7 @@ function QT.PreviewBand(level)
     for id,q in pairs(QT.RouteQuests) do
       if q.level>=lo and q.level<=hi and not done(id) and not QuestTriageCharDB.hidden[id]
           and QT.RouteEligible(q,level,race,side,done) then
-        local job=makeJob(id,q,nil,false,origin)
+        local job=makeJob(id,q,nil,false)
         if job then table.insert(jobs,job) end
       end
     end
@@ -737,7 +740,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
       ok = not tag or (not tag.isElite and not ({[1]=true,[41]=true,[62]=true,[81]=true,[85]=true,[88]=true,[89]=true})[tag.tagID])
     end
     if ok then
-      local job = makeJob(id, q, h, bucket == "turnin", origin)
+      local job = makeJob(id, q, h, bucket == "turnin")
       if job then table.insert(jobs, job) end
     end
   end
@@ -779,7 +782,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
           local remaining=math.max(1,75*(1-QT.Progress(q)))
           table.insert(jobs,{id=q.questID,title=q.title,xp=q.xp,steps={
             {icon="objective",questID=q.questID,key="do:"..q.questID,text=L["Go do %s"]:format(q.title),
-              loc=q.inArea and origin or q.loc,work=q.secondsLeft or remaining},
+              loc=q.loc,inArea=q.inArea,work=q.secondsLeft or remaining},
             {icon="turnin",questID=q.questID,key="end:"..q.questID,text=L["Hand in %s"]:format(q.title),loc=finish,work=6}}})
         end
       end
@@ -794,7 +797,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
       -- Only project an explicit prerequisite relationship in both records.
       for _, reqs in ipairs({child.any or {},child.all or {}}) do
         for _, required in ipairs(reqs) do
-          if required==job.id then job.followups={makeJob(childId,child,nil,false,origin)} end
+          if required==job.id then job.followups={makeJob(childId,child,nil,false)} end
         end
       end
     end
@@ -899,6 +902,10 @@ function QT.PowerAction(plan, player)
         break
       end
     end
+  elseif first.inArea and loc and loc.yards and not reason then
+    local distance=L["%s yd"]:format(QT.Commas(floor(loc.yards+0.5)))
+    if loc.dir then distance=distance.." "..loc.dir end
+    tripSummary=loc.name and loc.name.." · "..distance or distance
   elseif first.bagReady then
     stepDetail=L["quest item in bags"]
   elseif first.icon=="pickup" and plan.singles and not reason then

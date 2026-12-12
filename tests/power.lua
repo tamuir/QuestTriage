@@ -114,6 +114,49 @@ local timer={questID=998,title="Timer",level=21,timeLeft=15,loc=camp,objectives=
 local timed=QT.BuildRows(QT.Triage({timer},player),player,{}, {style="power",plan=p})[1]
 assert(timed.questID==998)
 
+-- Shadowglen, level 1 at Tarindrella. Both quest areas overlap the giver.
+do
+  local me={level=1,xp=40,xpMax=400,greenRange=5,zone="Teldrassil"}
+  local db={hidden={},deferred={},notOffered={},committed="do:459"}
+  local slots=18
+  local function point(x,name,dir)
+    local p=at(x)
+    p.uiMapId,p.zone,p.name,p.yards,p.dir=1438,me.zone,name,math.abs(x),dir
+    p.x=57.8+x/50
+    return p
+  end
+  local start=point(0,"Shadowglen")
+  local grell=point(-78,"Grell","SW")
+  local log={
+    {questID=459,title="The Woodland Protector",level=3,xp=250,inArea=true,loc=grell,objectives={{have=0,need=8}}},
+    {questID=456,title="The Balance of Nature",level=2,xp=170,inArea=true,loc=point(15,"Young Nightsaber","N"),
+      objectives={{have=0,need=7},{have=0,need=4}}}}
+  local ns=setmetatable({GuideReady=function() return true end},{__index=QT})
+  local positions={["Mangy Nightsaber"]=420,["Thistle Boar"]=470,Tarindrella=-4,["Conservator Ilthalaine"]=55,["Gnarlpine Totem"]=-310}
+  ns.MapLocation=function(_,_,_,name) return point(assert(positions[name],name),name) end
+  local api=setmetatable({IsQuestFlaggedCompleted=function(id) return id==458 end,
+    GetNumQuestLogEntries=function() return 2,20-slots end},{__index=C_QuestLog})
+  local loader=assert(loadfile("Planner.lua"))
+  setfenv(loader,setmetatable({UnitRace=function() return "Night Elf","NightElf",4 end,
+    UnitFactionGroup=function() return "Alliance" end,C_QuestLog=api,QuestTriageCharDB=db},{__index=_G}))
+  loader("QuestTriage",ns)
+  local function route(offers)
+    return assert(ns.BuildPowerPlan(me,QT.Triage(log,me),offers,start,{speed=7,edges={}}))
+  end
+  local plan=route()
+  assert(plan.steps[1].loc==grell and plan.seconds>195,"in-area travel must reach Grell and return")
+  for _,compact in ipairs({true,false}) do
+    local card=QT.BuildRows(QT.Triage(log,me),me,{}, {style="power",compact=compact,plan=plan})[1]
+    assert(card.key=="do:459" and card.loc.name=="Grell" and card.yards==78)
+    assert(card.sub:find("Grell") and card.sub:find("78 yd SW"),card.sub)
+  end
+  local other={questID=999999,title="Local hunt",level=1,xp=250,inArea=true,loc=grell,objectives={{have=0,need=8}}}
+  ns.QuestFinisher=function() return point(-4,"Tarindrella") end
+  local live=ns.BuildPowerPlan(me,QT.Triage({other},me),nil,start,{speed=7,edges={}})
+  assert(live.steps[1].loc==grell and ns.PowerAction(live,me).tripSummary:find("78 yd SW"))
+  -- End Shadowglen fixture.
+end
+
 -- After an Elwynn hand-in, two level 10 quests were grey but still paid
 -- 675 XP each. Use the reported marker distances and simplified return legs.
 do
