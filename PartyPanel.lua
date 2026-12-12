@@ -66,7 +66,16 @@ local function memberRow(name,p,extra,status)
     else right=L["Active"] end
     for i,v in ipairs(p.counts) do detail[#detail+1]=L["Objective %d · %s"]:format(i,v) end
   end
-  return {style="crew",text=name:match("^[^-]+")..(extra or ""),right=right,progress=progress,tip=detail}
+  local tone
+  if status==L["Not listed"] or status==L["Stale"] then tone="amber"
+  elseif p and p.ready then tone="mint" end
+  return {style="crew",text=name:match("^[^-]+")..(extra or ""),right=right,progress=progress,tip=detail,
+    tone=tone,unavailable=status==L["Offline"] or status==L["Stale"]}
+end
+
+local function missingNotice(count)
+  if count==1 then return L["Missing from one shared log. Eligibility unknown."] end
+  return L["Missing from %d shared logs. Eligibility unknown."]:format(count)
 end
 
 local function action(rows,text,op,data,tip)
@@ -471,7 +480,7 @@ function QT.PartyRows(quests,plan)
     if me.ready then ready=1 else needed=1 end
   end
   for _,m in ipairs(members) do
-    local p=q and QT.PeerProgress(m,id)
+    local p=q and m.online and m.active and not m.stale and QT.PeerProgress(m,id)
     local extra=m.leader and " · "..L["Leader"] or ""
     local status
     if not m.online then status=L["Offline"]
@@ -487,23 +496,27 @@ function QT.PartyRows(quests,plan)
   end
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
-    rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
+    -- The member label and the practice button already identify a missing
+    -- quest. Keep the eligibility caveat on hover as in a real group.
+    if d.scene~=4 or d.resolved then
+      rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
+    end
     if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
   elseif ready==#members+1 then rows[#rows+1]={style="zone",text=L["Everyone is ready."]}
   elseif needed>0 and not needsRow(rows,q,me,members,needed) then
     rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)}
   end
-  if missing>0 then
-    if not d and not InCombatLockdown() and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id) then
-      action(rows,L["Share with party"],"share",id,{L["Missing from %d shared logs. Eligibility unknown."]:format(missing)})
-    else rows[#rows+1]={style="note",text=L["Missing from %d shared logs. Eligibility unknown."]:format(missing)} end
+  if missing>0 and not d then
+    if not InCombatLockdown() and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id) then
+      action(rows,L["Share with party"],"share",id,{missingNotice(missing)})
+    else rows[#rows+1]={style="note",text=missingNotice(missing)} end
   end
   if d then
     if not d.resolved then
       if d.scene==2 then
         action(rows,L["Help a teammate"],"practice",L["Everyone is ready."])
       elseif d.scene==4 then
-        action(rows,L["Practice sharing"],"practice",L["Quest accepted"])
+        action(rows,L["Practice sharing"],"practice",L["Quest accepted"],{missingNotice(missing)})
       elseif d.scene==5 then
         local quest=QT.RouteQuests[d.id]
         local camps=quest and quest.camps

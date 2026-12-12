@@ -658,7 +658,7 @@ local function layout(specs)
     local column=s.style=="crew" and s.progress and 48 or RIGHT_W
     local rightW = (s.right and column + 8 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and s.loc) and (s.showRange and 58 or 44) or 0)
     r.text:SetFontObject(st.font)
-    local secondary=s.style=="note" or s.style=="zone" or s.style=="routeMore" or s.style=="more" or s.done
+    local secondary=s.style=="note" or s.style=="zone" or s.style=="routeMore" or s.style=="more" or s.done or s.unavailable
     r.text:SetTextColor(unpack(secondary and INK.soft or s.current and GOLD or INK.main))
     r.text:ClearAllPoints()
     if i==1 then r.caption:SetShown(s.caption~=nil) end
@@ -750,7 +750,7 @@ local function layout(specs)
     end
     r.right:ClearAllPoints()
     local partyHeader=isHeader and s.kind=="party"
-    local tone=s.tone or (partyHeader or s.style=="crew" and s.progress==1) and "mint"
+    local tone=s.tone or partyHeader and "mint"
       or route and s.current and "gold" or "soft"
     r.right:SetTextColor(unpack(INK[tone]))
     r.right:SetPoint("RIGHT", (route or s.style=="crew" or s.style=="party" or isHeader) and -8 or -4, 0)

@@ -298,9 +298,22 @@ local function checkLayout(size,compact)
       assert(rows[3].right=="12/14" and rows[2].right=="0/"..size.." ready")
     end
     assert(p.qt.lastQuests[2].objectives[2].have==2)
-    if scene==3 then assert(rows[2].right==size.."/"..size.." ready") end
-    if scene==4 then assert(rows[size+2].right=="Not listed") end
-    if scene==6 then assert(rows[size+2].right=="Offline") end
+    if scene==3 then assert(rows[2].right==size.."/"..size.." ready" and rows[size+2].tone=="mint") end
+    if scene==4 then
+      local member,practice=rows[size+2],rows[size+3]
+      assert(member.right=="Not listed" and member.tone=="amber" and not member.progress)
+      assert(practice.data.op=="practice" and practice.tip[1]:find("one shared log"))
+      local found
+      for _,b in ipairs(p.env.buttons) do
+        if b:IsShown() and rawget(b,"right") and b.right:IsShown() and b.right.label==member.right then
+          found=true
+          assert(not b.bar:IsShown())
+          for i,v in ipairs(p.qt.PANEL_INK.amber) do assert(b.right.ink[i]==v) end
+        end
+      end
+      assert(found)
+    end
+    if scene==6 then assert(rows[size+2].right=="Offline" and rows[size+2].unavailable) end
     if scene==2 or scene==4 or scene==5 or scene==10 then
       local practice=rows[#rows-2]
       assert(practice.data.op=="practice")
