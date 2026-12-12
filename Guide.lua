@@ -486,6 +486,7 @@ function QT.NoteOffered(npcID, offered)
 end
 
 -- Native icons for each kind of step (all verified in the Forever atlas list). Shared with UI.lua.
+QT.FLIGHT_TEXTURE = "Interface\\Minimap\\Tracking\\FlightMaster"
 QT.ICONS = {
   pickup = "QuestNormal", turnin = "QuestTurnin", objective = "Crosshair_Quest_48",
   blocker = "services-icon-warning", equip = "bags-greenarrow", train = "Class",
@@ -534,7 +535,7 @@ function QT.NearestTownsfolk(kind)
 end
 
 local LABELS = { pickup = L["Pick up"], turnin = L["Hand in"], objective = L["Objective"], blocker = L["Do this first"],
-  group = L["Group quest"] }
+  group = L["Group quest"], flight = L["Flight master"] }
 
 -- Map pins. Blizzard's own map pin (with the game's on-screen navigation marker) marks the spot, and its
 -- tooltip gets a Quest Triage block added below Blizzard's lines. Our gold ring and pulse sit around it as
@@ -557,6 +558,9 @@ local function addPinInfo(tip)
   local i = pinInfo
   tip:AddDoubleLine("Quest Triage", LABELS[i.icon] or L["Waypoint"], 1, 0.82, 0, 0.75, 0.75, 0.75)
   tip:AddLine(i.title, 1, 1, 1, true)
+  if WorldMapFrame and WorldMapFrame:IsShown() then
+    tip:AddLine(L["Hold Alt to see through the Quest Triage marker."], 0.4, 1, 0.4, true)
+  end
   for _, line in ipairs(i.lines or {}) do tip:AddLine(line, 0.85, 0.85, 0.85, true) end
   local loc = withVector(i.loc)
   if loc.name then tip:AddLine(L["At: %s"]:format(loc.name), 1, 1, 1, true) end
@@ -637,14 +641,15 @@ local function pinClick(_, button)
 end
 
 -- second = the "then" stop: silver ring, no pulse, so the first stop is clearly the one to go to now.
-local function makePin(size, second)
+local function makePin(size, second, world)
   local f = CreateFrame("Button", nil, UIParent)
   f:SetSize(size, size)
   if not second then
     f.glow = f:CreateTexture(nil, "BACKGROUND", nil, -1)
     f.glow:SetAtlas("ArtifactsFX-YellowRing")
     f.glow:SetPoint("CENTER")
-    f.glow:SetSize(size * 1.7, size * 1.7)
+    local glowSize = size * (world and 1.35 or 1.7)
+    f.glow:SetSize(glowSize, glowSize)
     local pulse = f.glow:CreateAnimationGroup()
     pulse:SetLooping("BOUNCE")
     local fade = pulse:CreateAnimation("Alpha")
@@ -656,7 +661,7 @@ local function makePin(size, second)
   f.bg = f:CreateTexture(nil, "BACKGROUND")
   f.bg:SetPoint("CENTER")
   f.bg:SetSize(size * 0.78, size * 0.78)
-  f.bg:SetColorTexture(0.05, 0.05, 0.08, 0.95)
+  f.bg:SetColorTexture(0.05, 0.05, 0.08, world and 0.68 or 0.95)
   local mask = f:CreateMaskTexture()
   mask:SetTexture("Interface\\CharacterFrame\\TempPortraitAlphaMask", "CLAMPTOBLACKADDITIVE", "CLAMPTOBLACKADDITIVE")
   mask:SetAllPoints(f.bg)
@@ -672,6 +677,27 @@ local function makePin(size, second)
   f:SetScript("OnClick", pinClick)
   f:SetScript("OnEnter", second and thenTooltip or pinTooltip)
   f:SetScript("OnLeave", GameTooltip_Hide)
+  if world then
+    -- Only the center takes clicks. Fade the rim as the pointer approaches
+    -- and let Alt expose even an icon directly under our button.
+    local inset = (size - 12) / 2
+    f:SetHitRectInsets(inset, inset, inset, inset)
+    local elapsed, passing, alpha = 0, false, 1
+    f:SetScript("OnUpdate", function(self, dt)
+      elapsed = elapsed + dt
+      if elapsed < 0.05 then return end
+      elapsed = 0
+      local alt = IsAltKeyDown()
+      if alt ~= passing then
+        passing = alt
+        self:EnableMouse(not alt)
+        if alt and GameTooltip:IsOwned(self) then GameTooltip:Hide() end
+      end
+      local near = self:IsMouseOver(18, -18, -18, 18)
+      local opacity = alt and 0.12 or (near and not self:IsMouseOver() and 0.35 or 1)
+      if alpha ~= opacity then self:SetAlpha(opacity); alpha = opacity end
+    end)
+  end
   return f
 end
 
@@ -694,7 +720,7 @@ function QT.SetWaypoint(loc, info)
   pinInfo = { loc = loc, icon = info and info.icon, title = info and info.title or loc.name or L["Waypoint"],
     lines = info and info.lines, questID = info and info.questID, after = after }
   if after then
-    thenMap = thenMap or makePin(26, true)
+    thenMap = thenMap or makePin(18, true, true)
     thenMini = thenMini or makePin(16, true)
     thenMap.icon:SetAtlas(QT.ICONS.objective)
     thenMini.icon:SetAtlas(QT.ICONS.objective)
@@ -702,11 +728,16 @@ function QT.SetWaypoint(loc, info)
       HBD_PINS_WORLDMAP_SHOW_CONTINENT)
     pins:AddMinimapIconMap("QuestTriage", thenMini, after.loc.uiMapId, after.loc.x / 100, after.loc.y / 100, true, false)
   end
-  mapPin = mapPin or makePin(44) -- bigger than Blizzard's 30px pin, so the gold ring shows around it
+  mapPin = mapPin or makePin(26, false, true)
   miniPin = miniPin or makePin(20)
   local atlas = QT.ICONS[pinInfo.icon] or QT.ICONS.objective
-  mapPin.icon:SetAtlas(atlas)
-  miniPin.icon:SetAtlas(atlas)
+  if pinInfo.icon == "flight" then
+    mapPin.icon:SetTexture(QT.FLIGHT_TEXTURE)
+    miniPin.icon:SetTexture(QT.FLIGHT_TEXTURE)
+  else
+    mapPin.icon:SetAtlas(atlas)
+    miniPin.icon:SetAtlas(atlas)
+  end
   pins:AddWorldMapIconMap("QuestTriage", mapPin, loc.uiMapId, loc.x / 100, loc.y / 100, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
   pins:AddMinimapIconMap("QuestTriage", miniPin, loc.uiMapId, loc.x / 100, loc.y / 100, true, true)
   if C_Map.CanSetUserWaypointOnMap(loc.uiMapId) then

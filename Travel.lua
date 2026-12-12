@@ -8,14 +8,16 @@ local function place(p)
 end
 
 local slots, source = {}, nil
+local surveyedMap, surveyedAt
 function QT.NoteTaxiMap()
   local db = QuestTriageCharDB.travel
+  surveyedMap = nil
   local map = GetTaxiMapID()
   slots, source = {}, nil
   local nodes = map and map > 0 and C_TaxiMap.GetAllTaxiNodes(map) or {}
   for _, n in ipairs(nodes) do
-    if not n.isMapLayerTransition and n.slotIndex and QT.FlightPoints[n.nodeID] then
-      slots[n.slotIndex] = n.nodeID
+    if not n.isMapLayerTransition and QT.FlightPoints[n.nodeID] then
+      if n.slotIndex then slots[n.slotIndex] = n.nodeID end
       if n.state == Enum.FlightPathState.Current then source = n.nodeID end
     end
   end
@@ -86,15 +88,58 @@ local labels = {
   boat=L["Take the boat to %s"], zeppelin=L["Take the zeppelin to %s"], tram=L["Take the tram to %s"],
   portal=L["Use the portal to %s"], airship=L["Take the airship to %s"],
 }
-local surveyedMap, surveyedAt
-function QT.ReadTravel(origin)
+
+-- Map visibility alone can overstate discovery. A taxi map
+-- opened here, or a reachable destination with a fare, is stronger evidence.
+local function confirmed(routes, id)
+  if routes[id] then return true end
+  for _, destinations in pairs(routes) do
+    if destinations[id] ~= nil then return true end
+  end
+  return false
+end
+
+local function survey(origin)
   local db = QuestTriageCharDB.travel
   if origin and origin.uiMapId and (origin.uiMapId~=surveyedMap or GetTime()-(surveyedAt or 0)>60) then
     surveyedMap,surveyedAt=origin.uiMapId,GetTime()
     for _,n in ipairs(C_TaxiMap.GetTaxiNodesForMap(surveyedMap) or {}) do
-      if QT.FlightPoints[n.nodeID] and not n.isUndiscovered then db.known[n.nodeID]=true end
+      -- A missing flag is not evidence of discovery. A fresh undiscovered
+      -- flag can correct old map scans, but never discard a recorded route.
+      if QT.FlightPoints[n.nodeID] and type(n.isUndiscovered)=="boolean" then
+        if n.isUndiscovered == false then db.known[n.nodeID]=true
+        elseif not confirmed(db.routes,n.nodeID) then db.known[n.nodeID]=nil end
+      end
     end
   end
+end
+
+function QT.NearbyFlight(origin)
+  if not origin or InCombatLockdown() or UnitOnTaxi("player") then return end
+  survey(origin)
+  local db = QuestTriageCharDB.travel
+  local faction = UnitFactionGroup("player") == "Horde" and 2 or 1
+  local nearest, distance
+  for id, point in pairs(QT.FlightPoints) do
+    if point[1]==3 or point[1]==faction then
+      local loc = place(point[2])
+      local yards = QT.LegDistance(origin,loc)
+      if yards <= QT.HUB_RADIUS and (not distance or yards < distance) and not confirmed(db.routes,id) then
+        nearest, distance = {id=id, loc=loc, known=db.known[id]}, yards
+      end
+    end
+  end
+  if not nearest then return end
+  local name = nearest.loc.name:match("^[^,]+") or nearest.loc.name
+  local text = nearest.known and L["Check flights at %s"] or L["Learn the flight path at %s"]
+  return {style="flight", kind="goto", icon="flight", key="learn:"..nearest.id,
+    loc=nearest.loc, text=text:format(name), right=L["%s yd"]:format(QT.Commas(math.floor(distance+0.5))),
+    tip={L["Talk to the flight master to learn this stop or confirm your routes and fares."]}}
+end
+
+function QT.ReadTravel(origin)
+  survey(origin)
+  local db = QuestTriageCharDB.travel
   local faction = UnitFactionGroup("player") == "Horde" and 2 or 1
   local travel = { origin = origin, speed = 7, edges = {}, stations = {}, inns = {}, money = GetMoney() }
   local grouped = IsInGroup()
@@ -185,7 +230,7 @@ function QT.PlanTravelUnlock(plan, origin, travel)
             if not other.known and QT.LegDistance(plan.steps[#plan.steps].loc,station.loc)>450 then saved=0 end
             if saved>25 and (not benefit or saved>benefit) then
               benefit=saved
-              best={text=L["Learn the flight path at %s"]:format(station.loc.name),loc=station.loc,travel=true,
+              best={text=L["Learn the flight path at %s"]:format(station.loc.name),loc=station.loc,travel=true,icon="flight",
                 key="learn:"..station.id, reason=L["Later stop: %s. Confirm the connection at the flight master."]:format(other.loc.name)}
             end
           end

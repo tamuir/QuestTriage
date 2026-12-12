@@ -73,7 +73,7 @@ end
 -- q: { title, level, questID, zone, isComplete, isFailed, suggestedGroup, tag, xp, upgrade, deaths, objectives = {{text, have, need}} }
 -- q.deaths (optional, recorded by UI.lua): { count, level } = how often you died doing it, at which level.
 -- q.deferred (optional, set by the player): { untilLevel = level it comes back at, or nil = until brought back }.
--- player: { level, greenRange, zone }  greenRange = levels below you that still give decent XP
+-- player: { level, greenRange, xpMax, zone }  greenRange = levels below you that still give decent XP
 -- Returns bucket, reason, and for "later" the level to come back at.
 QT.DEATHS_BEFORE_LATER = 2
 local function classifyBase(q, player)
@@ -88,8 +88,11 @@ local function classifyBase(q, player)
   if q.isComplete then
     return "turnin", ""
   end
-  -- Trust the game's own grey flag; level math is only the fallback.
-  if q.isTrivial or (q.isTrivial == nil and ql < greyBelow) then
+  -- Forever can mark a quest grey while its live reward still pays several
+  -- percent of a level. At 1% or more, let the planner price the whole trip.
+  local grey = q.isTrivial or (q.isTrivial == nil and ql < greyBelow)
+  local worthwhile = player.xpMax and player.xpMax > 0 and (q.xp or 0) * 100 >= player.xpMax
+  if grey and not worthwhile then
     return "drop", L["Grey for you (level %d). Almost no XP left."]:format(ql)
   end
   -- You chose to save it for later: respect that until the level you picked (or until you bring it back).
@@ -129,7 +132,7 @@ local function classifyBase(q, player)
   if diff == QT.MAX_LEVELS_ABOVE then
     return "now", L["Hard: pull one mob at a time."]
   end
-  return "now", ""
+  return "now", grey and L["Grey, but worth it."] or ""
 end
 
 -- Gear: is an item better for YOUR class than what you wear? Judged on the item's real stats (the same numbers
@@ -1007,14 +1010,17 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     if a.xp and a.xp > 0 and need and need > 0 then
       table.insert(meta, L["+%d%% of level"]:format(math.floor(a.xp / player.xpMax * 100 + 0.5)))
     end
-    add({ style = "hero", planned = a.planned, icon = a.icon, text = a.text, sub = #meta > 0 and table.concat(meta, "  ·  ") or nil,
+    add({ style = "hero", planned = a.planned, icon = a.icon, text = a.text,
+      tripSummary = a.tripSummary, sub = a.tripSummary or (#meta > 0 and table.concat(meta, "  ·  ") or nil),
       kind = a.kind, data = a.data, loc = a.loc, tip = a.tip, questID = a.questID, key = a.key, pinQuestID = a.pinQuestID, thenLoc = a.thenLoc, thenTitle = a.thenTitle, checklist = a.checklist,
       yards = a.loc and a.loc.yards, here = a.here, qlevel = a.qlevel, skips = a.skips })
   end
+  -- A nearby flight master is an optional detour, not a replacement for Next.
+  if opts.flight and not opts.death and opts.flight.key ~= nextStep.key then add(opts.flight) end
   if opts.compact then
     local row = rows[1]
     row.tip = row.tip or {}
-    local short = nextStep.stepDetail or nextStep.sub or QT.Where(nextStep.loc, player)
+    local short = nextStep.tripSummary or nextStep.stepDetail or nextStep.sub or QT.Where(nextStep.loc, player)
     if row.sub and row.sub~=short then table.insert(row.tip, 1, row.sub) end
     row.sub = short
     row.checklist = nil

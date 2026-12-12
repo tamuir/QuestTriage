@@ -38,6 +38,7 @@ ns.ReadPlayer=function() return {level=12,xp=4500,xpMax=5000,greenRange=6} end
 ns.ReadQuestLog=function() return {} end
 ns.PlayerLocation=function() return {wx=0,wy=0,inst=1} end
 ns.ReadPower=function() return {} end
+ns.NearbyFlight=noop
 ns.ReadTravel=function() return {edges={},speed=7} end
 ns.ReadPickups,ns.CheckArrival,ns.PinInfo,ns.ReadManaPct=noop,noop,noop,noop
 ns.ReadTarget=function() return target end
