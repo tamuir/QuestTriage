@@ -117,7 +117,7 @@ English and German. Anything not translated yet shows in English.
 WoW: Forever. Other versions aren't tested yet.
 
 **Is it a step-by-step leveling route?**
-Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. When two local quests share a hand-in and one return trip saves time, it can suggest picking up the second quest before leaving the giver. The pickup list keeps quests on your current continent when map data is available. The planner still considers travel between continents.
+Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. When two independent local quests share a hand-in, the planner can suggest picking up one or both before leaving the giver. It checks available quest log slots, keeps each quest’s objectives in order and compares the time for a shared return with separate trips. This works with catalog quests and live Questie offers when the locations and rewards are known. The pickup list keeps quests on your current continent when map data is available. The planner still considers travel between continents.
 
 Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
 

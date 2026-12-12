@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 - Power Leveling points to the objective inside a quest area and includes the walk back in its estimate. The Next card shows the target, single-objective count and distance.
-- Two nearby quests can share a return trip to the same NPC. The planner checks whether to pick up the second quest before leaving.
+- Two nearby quests can share a return trip to the same NPC, including quests with multiple objective stops. The planner checks whether to pick up one or both before leaving and respects available quest log space.
 - Removed duplicate single pickups and cross-continent suggestions from the Power Leveling pickup list.
 - Reduced planner work by checking active quests and live offers when Questie is ready and reusing travel calculations within each refresh.
 
