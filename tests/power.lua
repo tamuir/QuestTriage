@@ -160,6 +160,24 @@ do
   local live=ns.BuildPowerPlan(me,QT.Triage({other},me),nil,start,{speed=7,edges={}})
   assert(live.steps[1].loc==grell and ns.PowerAction(live,me).tripSummary:find("78 yd SW"))
   local offers={{questID=97977,title="Nature's Call",level=3,giver=point(-4,"Tarindrella")}}
+  -- Scoring and forecasting should index travel connections once per
+  -- refresh, even when the goal search falls back to a partial trip.
+  local depart,arrive=point(8000,"A"),point(9000,"B")
+  local connections=0
+  ns.LegDistance=function(a,b)
+    if a==arrive and b==depart then connections=connections+1 end
+    return QT.LegDistance(a,b)
+  end
+  local travelGraph={speed=7,edges={{from=depart,to=arrive,seconds=60,text="Ride"}}}
+  for i=1,2 do
+    ns.BuildPowerPlan(me,QT.Triage(log,me),offers,start,travelGraph)
+    assert(connections==i,"rebuilt travel connections for the forecast")
+  end
+  me.xpMax=8000
+  ns.BuildPowerPlan(me,QT.Triage(log,me),offers,start,travelGraph,true)
+  assert(connections==3,"rebuilt travel connections on fallback")
+  me.xpMax=400
+  ns.LegDistance=nil
   local together=route(offers)
   assert(together.steps[1].key=="pickq:97977","pick up the offered quest before leaving Tarindrella")
   assert(together.steps[2].key=="do:459" and together.steps[3].key=="do:97977",#together.steps.." steps, "..together.steps[2].key)

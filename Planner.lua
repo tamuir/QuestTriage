@@ -252,9 +252,9 @@ end
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
 -- Try several first stops, plus ready-only and shared-objective alternatives. Each
 -- continuation starts where the previous hand-in ended, with its remaining travel budget.
-function QT.PlanToLevel(jobs, origin, travel, gap, committed)
+function QT.PlanToLevel(jobs, origin, travel, gap, committed, search)
   if not gap or gap <= 0 or #jobs == 0 then return end
-  local search = network(travel)
+  search = search or network(travel)
   -- Different first stops often converge. Continuations only read the trip,
   -- and assess copies the previous travel state before spending anything.
   local function single(job, at, previous)
@@ -365,8 +365,8 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
   return best
 end
 
-function QT.PlanTrips(jobs, origin, travel, keep)
-  local search = network(travel)
+function QT.PlanTrips(jobs, origin, travel, keep, search)
+  search = search or network(travel)
   local ranked = {}
   for _, job in ipairs(jobs) do
     local plan = assess({job}, origin, search, keep)
@@ -420,9 +420,10 @@ end
 
 -- Extend the forecast from each hand-in. Only the first two independent
 -- trips can become one scored trip, and only if that saves time.
-function QT.ExtendRoute(plan, jobs, travel, gap)
-  if not plan.at then return end
-  local search, taken, pool = network(travel), {}, {}
+function QT.ExtendRoute(plan, jobs, travel, gap, search)
+  if not plan.at or plan.xp>=gap then return end
+  search = search or network(travel)
+  local taken, pool = {}, {}
   local function take(job)
     taken[job.id] = true
     for _, child in ipairs(job.followups or {}) do pool[#pool+1] = child end
@@ -449,7 +450,6 @@ function QT.ExtendRoute(plan, jobs, travel, gap)
     if joined and joined.seconds<plan.seconds+best.seconds then
       for k,v in pairs(joined) do plan[k]=v end
       plan.nearby=nil
-      if plan.shortfall then plan.shortfall=math.max(0,gap-plan.xp) end
       plan.more=more -- retain the forecast threshold even if this pair reaches it
       take(best.jobs[1])
       at,used,xp=plan.at,plan.used,plan.xp
@@ -888,18 +888,22 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
     end
   end
   local gap=(player.xpMax or 0)-(player.xp or 0)
-  if gap>0 and (goalOnly or gap<=player.xpMax*0.25 or select(2,QT.QuestForecast(buckets,player))) then
+  local tryGoal=gap>0 and (goalOnly or gap<=player.xpMax*0.25 or select(2,QT.QuestForecast(buckets,player)))
+  if #jobs==0 or (goalOnly and not tryGoal) then return end
+  -- One graph per refresh, shared by all searches. Leg caches distinguish
+  -- remaining fares and spent cooldowns, and never enter the returned plan.
+  local search=network(travel)
+  if tryGoal then
     if travel.checkpoint then travel.checkpoint("goal") end
-    local goal=QT.PlanToLevel(jobs,origin,travel,gap,db.committed)
+    local goal=QT.PlanToLevel(jobs,origin,travel,gap,db.committed,search)
     if travel.checkpoint then travel.checkpoint("done") end
     if goal then goal.targetLevel=player.level+1; return goal end
-    local partial=QT.PlanTrips(jobs,origin,travel,db.committed)
-    if partial then partial.shortfall=math.max(0,gap-partial.xp); QT.ExtendRoute(partial,jobs,travel,gap) end
-    return partial
   end
-  if goalOnly then return end
-  local plan=QT.PlanTrips(jobs, origin, travel, db.committed)
-  if plan and gap>0 then QT.ExtendRoute(plan,jobs,travel,gap) end
+  local plan=QT.PlanTrips(jobs,origin,travel,db.committed,search)
+  if plan and gap>0 then
+    QT.ExtendRoute(plan,jobs,travel,gap,search)
+    if tryGoal then plan.shortfall=math.max(0,gap-plan.xp) end
+  end
   return plan
 end
 
