@@ -18,11 +18,15 @@ end
 -- the boat, for example, without repeatedly comparing every pair for every quest.
 local function network(travel)
   local departures, connections = {}, {}
-  for _, edge in ipairs(travel.edges) do
+  local once, seen = {}, {}
+  for i, edge in ipairs(travel.edges) do
+    if edge.once and not seen[edge.once] then
+      once[#once+1], seen[edge.once] = edge.once, true
+    end
     if edge.from then
       local list = departures[edge.from] or {}
       departures[edge.from] = list
-      table.insert(list, edge)
+      table.insert(list, i)
     end
   end
   for _, edge in ipairs(travel.edges) do
@@ -32,30 +36,64 @@ local function network(travel)
         local walk = QT.LegDistance(edge.to, loc)
         if walk < 1500 then
           for _, nextRide in ipairs(rides) do
-            table.insert(links, {ride = nextRide, seconds = walk / travel.speed})
+            table.insert(links, {index = nextRide, seconds = walk / travel.speed})
           end
         end
       end
       connections[edge.to] = links
     end
   end
-  return {edges = travel.edges, speed = travel.speed, connections = connections, money = travel.money or huge}
+  return {edges = travel.edges, speed = travel.speed, connections = connections, money = travel.money or huge,
+    once = once, legs = {}, trips = {}, departures = {}, arrivals = {}}
 end
 
-local function leg(a, b, travel, used)
+-- All caches belong to this search. Index by exact remaining fare and the set of
+-- spent abilities in network order, independent of the order they were used.
+local function stateCache(travel, states, used)
+  local money = used and used.money or travel.money
+  local cache = states[money]
+  if not cache then cache = {}; states[money] = cache end
+  if used then
+    for i, key in ipairs(travel.once) do
+      if used[key] then
+        if not cache[i] then cache[i] = {} end
+        cache = cache[i]
+      end
+    end
+  end
+  return cache
+end
+
+-- Walking times are independent of fare and cooldowns. Index by ride so
+-- transfers use the same arrival times as direct rides.
+local function walkTimes(travel, place, cache, endpoint)
+  local times = cache[place or false]
+  if not times then
+    times = {}
+    for i, edge in ipairs(travel.edges) do
+      local stop = edge[endpoint]
+      times[i] = stop and QT.LegDistance(place, stop) / travel.speed or 0
+    end
+    cache[place or false] = times
+  end
+  return times
+end
+
+local function findLeg(a, b, travel, used)
   local seconds = QT.LegDistance(a, b) / travel.speed
   local best, transfer
   if seconds <= 8 then return seconds end
-  for _, edge in ipairs(travel.edges) do
+  local outgoing = walkTimes(travel, a, travel.departures, "from")
+  local incoming = walkTimes(travel, b, travel.arrivals, "to")
+  for i, edge in ipairs(travel.edges) do
     if (not edge.once or not used[edge.once]) and (edge.fare or 0) <= used.money then
-      local walk = edge.from and QT.LegDistance(a, edge.from) or 0
-      local arrival = walk / travel.speed + edge.seconds
+      local arrival = outgoing[i] + edge.seconds
       if arrival < seconds - 8 then
-        local t = arrival + QT.LegDistance(edge.to, b) / travel.speed
+        local t = arrival + incoming[i]
         if t < seconds - 8 then seconds, best, transfer = t, edge, nil end
         for _, link in ipairs(travel.connections[edge.to]) do
-          local ride = link.ride
-          local total = arrival + link.seconds + ride.seconds + QT.LegDistance(ride.to, b) / travel.speed
+          local ride = travel.edges[link.index]
+          local total = arrival + link.seconds + ride.seconds + incoming[link.index]
           if total < seconds - 8 and (edge.fare or 0) + (ride.fare or 0) <= used.money then
             seconds, best, transfer = total, edge, ride
           end
@@ -64,6 +102,19 @@ local function leg(a, b, travel, used)
     end
   end
   return seconds, best, transfer
+end
+
+local function leg(a, b, travel, used)
+  if not a or not b then return findLeg(a, b, travel, used) end
+  local cache = stateCache(travel, travel.legs, used)
+  local legs = cache[a]
+  if not legs then legs = {}; cache[a] = legs end
+  local result = legs[b]
+  if not result then
+    result = {findLeg(a, b, travel, used)}
+    legs[b] = result
+  end
+  return result[1], result[2], result[3]
 end
 
 local function assess(jobs, origin, travel, keep, previous)
@@ -105,6 +156,18 @@ end
 function QT.PlanToLevel(jobs, origin, travel, gap, committed)
   if not gap or gap <= 0 or #jobs == 0 then return end
   local search = network(travel)
+  -- Different first stops often converge. Continuations only read the trip,
+  -- and assess copies the previous travel state before spending anything.
+  local function single(job, at, previous)
+    if not at then return assess({job}, at, search, nil, previous) end
+    local cache = stateCache(search, search.trips, previous)
+    local trips = cache[job]
+    if not trips then trips = {}; cache[job] = trips end
+    if trips[at] == nil then
+      trips[at] = assess({job}, at, search, nil, previous) or false
+    end
+    return trips[at] or nil
+  end
   local ranked, ready, total = {}, {}, 0
   local available,children,chains={},{},{}
   local function value(trip, missing) return trip.seconds / math.min(trip.xp,missing) end
@@ -113,7 +176,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
     return av<bv or (av==bv and a.jobs[1].id<b.jobs[1].id)
   end
   for _,job in ipairs(jobs) do
-    local p=assess({job},origin,search)
+    local p=single(job,origin)
     if p and job.xp>0 then
       ranked[#ranked+1]=p
       available[job.id]=true
@@ -127,7 +190,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
       if not available[child.id] and not children[child.id] then
         children[child.id]={job=child,parent=parent.id}
         total=total+child.xp
-        local after=assess({child},p.at,search,nil,p.used)
+        local after=single(child,p.at,p.used)
         if after and p.xp<gap then
           local steps={}
           for _,trip in ipairs({p,after}) do for _,s in ipairs(trip.steps) do steps[#steps+1]=s end end
@@ -172,7 +235,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
       for _,job in ipairs(candidates) do
         if not taken[job.id] and (not children[job.id] or taken[children[job.id].parent])
             and (not readyOnly or job.steps[1].icon=="turnin") then
-          local next=assess({job},p.at,search,nil,p.used)
+          local next=single(job,p.at,p.used)
           local cost=next and value(next,gap-xp)
           if cost and (cost<lowest or (cost==lowest and job.id<nextTrip.jobs[1].id)) then
             nextTrip,lowest=next,cost
