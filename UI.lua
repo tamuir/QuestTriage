@@ -1554,7 +1554,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
       layout(rows)
     end
   elseif event == "PLAYER_REGEN_DISABLED" then
-    QT.StopPartyDemo()
+    if QT.partyDemo and not QT.partyDemo.live then QT.StopPartyDemo() end
     planner.cancel()
     if QT.lastSpecs and QT.UpdateFightRow(QT.lastSpecs, nil) then layout(QT.lastSpecs) end
     setFaded(true)

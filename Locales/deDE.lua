@@ -426,3 +426,9 @@ L["Uses your reward per player and the slowest shared objective."] = "Schätzung
 L["Your party is ready · %d left for you"] = "Deine Gruppe ist bereit · dir fehlen noch %d"
 L["Working together · %d nearby"] = "Gemeinsam · %d in der Nähe"
 L["Then · %s"] = "Danach · %s"
+
+L["Live preview"] = "Live-Vorschau"
+L["Your real progress with simulated teammates."] = "Dein echter Fortschritt mit simulierten Gruppenmitgliedern."
+L["Teammates +1"] = "Gruppe +1"
+L["Advances simulated players only."] = "Nur simulierte Spieler erhalten Fortschritt."
+L["Accept a quest with a tracked objective."] = "Nimm eine Quest mit einem verfolgten Ziel an."

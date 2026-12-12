@@ -127,8 +127,100 @@ local function summary(members)
   return L["%d/%d synced"]:format(active+1,#members+1),active
 end
 
+-- A live preview advances only on real quest changes or the local +1 button.
+-- Track numeric counts, never retain mutable quest records or create real peers.
+local function liveProgress(me,offset)
+  local goals={}
+  for i,pair in ipairs(me.counts) do
+    local have,need=pair:match("^(%d+)/(%d+)$")
+    goals[i]={have=tonumber(have),need=tonumber(need)}
+  end
+  for i=1,#goals do
+    local o=goals[offset<0 and (#goals+1-i) or i]
+    local change=math.max(-o.have,math.min(offset,o.need-o.have))
+    o.have=o.have+change
+    offset=offset-change
+    if offset==0 then break end
+  end
+  local p=QT.PartyProgress({objectives=goals})
+  p.ready=p.need>0 and p.have==p.need
+  if p.ready then p.left=0 end
+  return p
+end
+
+local function liveRows(d,quests,plan)
+  local rows,list,now={},{},{}
+  local current,changed,first,planned
+  local target=plan and plan.steps[1] and plan.steps[1].questID
+  for _,q in ipairs(quests or {}) do
+    if q.questID and q.title then
+      local p=QT.PartyProgress(q)
+      if q.isComplete and q.questID==d.id and d.prior and p.need==0 then
+        p=liveProgress(d.prior,d.prior.need)
+      end
+      if p.need>0 then
+        local id=q.questID
+        local old=d.counts[id]
+        local entry={id=id,title=q.title,me=p}
+        list[#list+1]=entry
+        now[id]=p.have
+        if id==d.id then current=entry; entry.index=#list end
+        if old and old~=p.have then changed=entry end
+        if not p.ready then
+          first=first or entry
+          if id==target then planned=entry end
+        end
+      end
+    end
+  end
+  d.counts=now
+  local q=changed or current or planned or first or list[1]
+  if d.cycle and current then q=list[current.index%#list+1] end
+  d.cycle=nil
+  action(rows,(d.folded and "[+] " or "[-] ")..L["Live preview"],"fold",nil,
+    {L["Your real progress with simulated teammates."]})
+  rows[1].style="header"
+  if q then
+    if d.id~=q.id then d.id,d.credit=q.id,0 end
+    d.prior=q.me
+    local peers,ready={},q.me.ready and 1 or 0
+    for i=1,d.size-1 do
+      local offset=i%2==0 and 1 or -math.ceil(i/2)
+      local progress=liveProgress(q.me,offset+d.credit)
+      if progress.ready then ready=ready+1 end
+      peers[i]={active=true,name=names[i],near=true,log={[q.id]=progress}}
+    end
+    rows[1].right=L["%d/%d ready"]:format(ready,d.size)
+    if d.folded then return rows end
+    if #list>1 then
+      action(rows,"›  "..q.title,"cycle",nil,{L["Click to inspect another quest."]})
+    else rows[#rows+1]={style="zone",text=q.title} end
+    rows[#rows+1]=memberRow(L["You"],q.me)
+    for _,m in ipairs(peers) do rows[#rows+1]=memberRow(m.name,m.log[q.id]) end
+    local hint,wait=QT.PartyAdvice(q.id,q.me,peers)
+    if hint then
+      rows[#rows+1]={style="note",text=wait and L["Help your party · %s"]:format(hint) or hint,tip={q.title,hint}}
+    end
+    if ready-(q.me.ready and 1 or 0)<#peers then
+      action(rows,L["Teammates +1"],"credit",nil,{L["Advances simulated players only."]})
+      rows[#rows].half=1
+    end
+  else
+    d.id=nil
+    rows[#rows+1]={style="note",text=L["Accept a quest with a tracked objective."]}
+  end
+  local split=rows[#rows].half
+  action(rows,L["Exit demo"],"stop")
+  if split then rows[#rows].half=2 end
+  return rows
+end
+
 function QT.PartyRows(quests,plan)
   local d=QT.partyDemo
+  if d and d.live then
+    if not InCombatLockdown() then d.rows=liveRows(d,quests or QT.lastQuests,plan) end
+    return d.rows
+  end
   if not d and not QuestTriageCharDB.sharePlan then return end
   local members=d and demoGroup(d) or QT.PartyMembers()
   if not members or #members==0 then return end
@@ -247,6 +339,9 @@ function QT.PartyClick(data)
   if QT.partyDemo then
     if op=="stop" then QT.StopPartyDemo(); return end
     if op=="fold" then QT.partyDemo.folded=not QT.partyDemo.folded
+    elseif QT.partyDemo.live then
+      if op=="credit" then QT.partyDemo.credit=QT.partyDemo.credit+1
+      elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo.folded=false
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
@@ -285,6 +380,12 @@ function QT.PartyCommand(msg)
   end
   if msg=="party resync" then QT.ResyncParty(); return end
   if msg=="party next" and QT.partyDemo then QT.PartyClick({op="next"}); return end
+  local live=msg=="party live" and 2 or tonumber(msg:match("^party live ([2-5])$"))
+  if live and not IsInGroup() and not InCombatLockdown() then
+    QT.partyDemo={size=live,live=true,counts={},credit=0}
+    QT.ShowPartyDemo()
+    return
+  end
   local size=msg=="party demo" and 2 or tonumber(msg:match("^party demo ([2-5])$"))
   if size and not IsInGroup() and not InCombatLockdown() then
     local d={size=size,scene=1,title=L["Training quest"],id=1,goals={10},focus=1}

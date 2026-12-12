@@ -309,6 +309,54 @@ for size=2,5 do
   assert(g.sent==0 and not p.db.sharePlan and not p.qt.partyDemo and not p.env.QuestTriageFrame:IsShown())
 end
 
+-- Live preview follows real credits, keeps demo credits local and never enters transport.
+for size=2,5 do
+  local g=party(1)
+  local p=g.members[1]
+  g:roster()
+  local qt=p.qt
+  local hero={style="hero",text="Real recommendation",planned=true}
+  qt.lastSpecs={hero}
+  local cmd=p.env.SlashCmdList.QUESTTRIAGE
+  qt.lastQuests={}
+  cmd("party live "..size)
+  assert(qt.lastSpecs[3].text=="Accept a quest with a tracked objective.")
+  local q={title="Hunt",questID=111,objectives={{have=1,need=2},{have=1,need=3}}}
+  local other={title="Pelts",questID=112,objectives={{have=2,need=4}}}
+  qt.lastQuests={q,other}
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs[4].right=="2/5" and qt.lastSpecs[5].right=="1/5")
+  if size>=3 then assert(qt.lastSpecs[6].right=="3/5") end
+  p.combat=true
+  p:event("PLAYER_REGEN_DISABLED")
+  q.objectives[1].have=2
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs[5].right=="1/5")
+  p.combat=false
+  p:event("PLAYER_REGEN_ENABLED")
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs[5].right=="2/5" and hero==qt.lastSpecs[1] and not hero.partyHint)
+  other.objectives[1].have=3
+  qt.RefreshPartyRows()
+  assert(qt.partyDemo.id==112,"track the quest that just advanced")
+  cmd("party next")
+  assert(qt.partyDemo.id==111)
+  q.isComplete=true; q.objectives={}
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs[4].right=="Ready" and qt.lastSpecs[5].right=="4/5")
+  for i=1,2 do
+    local button=qt.lastSpecs[#qt.lastSpecs-1]
+    if button.kind=="party" and button.data.op=="credit" then qt.PartyClick(button.data) end
+  end
+  assert(qt.lastSpecs[2].right==size.."/"..size.." ready")
+  assert(not q.objectives[1] and other.objectives[1].have==3 and not p.db.sharePlan and g.sent==0)
+  qt.lastQuests={other}
+  qt.RefreshPartyRows()
+  assert(qt.partyDemo.id==112 and qt.lastSpecs[5].right=="2/4")
+  cmd("party stop")
+  assert(not qt.partyDemo and qt.lastSpecs[1]==hero and #qt.lastSpecs==1 and g.sent==0)
+end
+
 -- Share the filtered active log even with the panel hidden. Reordered pages commit atomically.
 do
   local g=party(3)
