@@ -955,4 +955,46 @@ do
   a.qt.PartyTick()
   assert(g.sent==sent)
 end
+-- Closing a leader's panel withdraws only its route. Objective reports keep
+-- flowing, and the next real plan can be sent without waiting ten seconds.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  a.qt.lastQuests={{questID=101,objectives={{need=8,have=6}}}}
+  a.qt.PartyTick()
+  a:report(101,2); g:flush()
+  assert(b.qt.PartyFocus()==101 and b.qt.PartyCanFly(25,77))
+  b.qt.catchTarget,b.qt.catchUp=101,{target=101}
+  local sent=g.sent
+  a.combat=true
+  a.qt.SetShown(false)
+  a.qt.PartyTick()
+  assert(g.sent==sent)
+  a.combat=false
+  a.qt.PartyTick(); g:flush()
+  assert(not b.qt.PartyFocus() and not b.qt.PartyCanFly(25,77),"closed panel left stale directions")
+  assert(not b.qt.catchTarget and not b.qt.catchUp)
+  assert(b.qt.PartyMembers()[1].log[101].left==2)
+  a.qt.SetShown(false)
+  a.qt.PartyTick(); g:flush()
+  assert(g.sent==sent+1,"repeated a withdrawn plan")
+  g.now=g.now+4
+  a.qt.lastQuests[1].objectives[1].have=7
+  a.qt.PartyLogChanged(); a.qt.PartyTick(); g:flush()
+  assert(b.qt.PartyMembers()[1].log[101].left==1)
+  a:report(101,1); g:flush()
+  assert(b.qt.PartyFocus()==101 and b.qt.PartyCanFly(25,77))
+  sent=g.sent
+  for i=1,4 do
+    a.qt.SetShown(false)
+    a:report(101,1)
+  end
+  a.qt.PartyTick(); g:flush()
+  assert(g.sent==sent and b.qt.PartyFocus()==101,"rapid toggles bypassed the throttle")
+  a.qt.UpdatePartyPlan(nil,{},a.qt.ReadTravel(at(0)))
+  a.qt.PartyTick(); g:flush()
+  assert(not b.qt.PartyFocus() and not b.qt.PartyCanFly(25,77))
+end
 print("Party simulation passed (2-5 players)")

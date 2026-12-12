@@ -1112,6 +1112,7 @@ function QT.Render()
     record(waited)
   end
 
+  if QuestTriageCharDB.sharePlan and (not powerMode or not canLevel or death) then QT.RetirePartyPlan() end
   local closeToLevel = player.xpMax and player.xpMax > 0 and player.xp >= player.xpMax * 0.75
   if (powerMode or ready or closeToLevel) and canLevel and not death then
     if InCombatLockdown() or UnitOnTaxi("player") then
@@ -1323,6 +1324,7 @@ function QT.SetShown(shown)
   else
     planner.cancel()
     redrawPanel=nil
+    if QuestTriageCharDB.sharePlan then QT.RetirePartyPlan() end
     frame:Hide()
   end
 end

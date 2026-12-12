@@ -18,7 +18,7 @@ local function checkMeetingPin(force)
 end
 
 local lastBind,bindSent
-local reportedFocus,reportedAt
+local reportedFocus,reportedAt,withdrawPending
 local function restricted()
   return InCombatLockdown() or C_ChatInfo.InChatMessagingLockdown()
     or (C_ChatInfo.AreOutgoingAddonChatMessagesRestricted and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted())
@@ -33,7 +33,7 @@ function QT.ResetPartyPlan()
   checkMeetingPin(true)
   QT.catchTarget,QT.catchUp=nil,nil
   lastBind,bindSent=nil,nil
-  reportedFocus,reportedAt=nil,nil
+  reportedFocus,reportedAt,withdrawPending=nil,nil,nil
   QT.ResetPartySync()
 end
 
@@ -88,6 +88,11 @@ local function member(unit)
   return name .. "-" .. ((realm and realm ~= "") and realm or GetNormalizedRealmName())
 end
 
+local function checkDirections()
+  if QT.catchTarget and QT.PartyFocus()~=QT.catchTarget then QT.catchTarget,QT.catchUp=nil,nil end
+  checkMeetingPin(true)
+end
+
 function QT.PartyRosterChanged()
   local members={}
   if IsInGroup() then QT.partyDemo=nil end
@@ -102,7 +107,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   if not next(members) then
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
-    reportedFocus,reportedAt=nil,nil
+    reportedFocus,reportedAt,withdrawPending=nil,nil,nil
     QT.ResetPartyView()
     lastResponse,lastRequest,lastRepair=nil,nil,nil
     lastBind,bindSent=nil,nil
@@ -112,8 +117,7 @@ function QT.PartyRosterChanged()
   local joined=false
   for key in pairs(members) do if not roster[key] then joined=true end end
   roster=members
-  if QT.catchTarget and QT.PartyFocus()~=QT.catchTarget then QT.catchTarget,QT.catchUp=nil,nil end
-  checkMeetingPin(true)
+  checkDirections()
   if joined then QT.AnnounceParty() end
 end
 
@@ -165,6 +169,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       if msg=="X" then
         peers[key],heard[key]=nil,nil
+        checkDirections()
         refresh()
         return
       end
@@ -206,11 +211,19 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       local id,left=msg:match("^Q:(%d+):(%-?%d+)$")
       if id and #id<=9 and #left<=9 and tonumber(left)>=-1 then
+        id,left=tonumber(id),tonumber(left)
+        if id==0 then
+          if left~=-1 or not (peer.at or peer.routes) then return end
+          peer.id,peer.left,peer.at,peer.routes=nil,nil,nil,nil
+          checkDirections()
+          refresh()
+          return
+        end
         peers[key]=peer
         heard[key]=true
-        local changed=peer.id~=tonumber(id) or peer.left~=tonumber(left)
-        peer.id,peer.left,peer.at=tonumber(id),tonumber(left),GetTime()
-        if changed then refresh() end
+        local changed=peer.id~=id or peer.left~=left or not peer.at or GetTime()-peer.at>=30
+        peer.id,peer.left,peer.at=id,left,GetTime()
+        if changed then checkDirections(); refresh() end
       else
         local from, destinations=msg:match("^R:(%d+):([%d,]*)$")
         if from and #from<=9 and not destinations:find("^,") and not destinations:find(",$") and not destinations:find(",,") then
@@ -449,11 +462,24 @@ function QT.PartyTimerNeeded()
   return IsInGroup() and not IsInRaid() and (leavePending or retryHello or db.sharePlan)
 end
 
+-- The background ticker still reports objectives when the planner is closed.
+-- Coalesce rapid toggles and defer the withdrawal through combat or chat locks.
+function QT.RetirePartyPlan()
+  QT.catchTarget,QT.catchUp=nil,nil
+  if not reportedAt then return end
+  reportedFocus,reportedAt,withdrawPending=nil,nil,reportedFocus
+  checkMeetingPin(true)
+end
+
 function QT.PartyTick()
   if not IsInGroup() or IsInRaid() then return end
   QT.RetryPartyHello()
   if not sharing() or not next(heard) then return end
   local now=GetTime()
+  if withdrawPending then
+    withdrawPending,lastSent=nil,-10
+    C_ChatInfo.SendAddonMessage("QTLevel1","Q:0:-1","PARTY")
+  end
   if (not lastRepair or now-lastRepair>=15) and (not lastRequest or now-lastRequest>=5) then
     for key,peer in pairs(peers) do
       if heard[key] and QT.ProgressIncomplete(peer,now) then
@@ -487,6 +513,10 @@ function QT.UpdatePartyPlan(plan,quests,travel)
     end
   end
   local id=task and task.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
+  if not id then QT.RetirePartyPlan(); return end
+  if withdrawPending==id then
+    reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
+  end
   local me,title
   for _,q in ipairs(quests) do
     if q.questID==id then me,title=QT.PartyProgress(q),q.title; break end
@@ -506,8 +536,8 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   end
   if not next(heard) or GetTime()-lastSent<10 then return end
   lastSent=GetTime()
-  reportedFocus,reportedAt=id,lastSent
-  C_ChatInfo.SendAddonMessage("QTLevel1","Q:"..(id or 0)..":"..left,"PARTY")
+  reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
+  C_ChatInfo.SendAddonMessage("QTLevel1","Q:"..id..":"..left,"PARTY")
   -- Peers need a recently confirmed, affordable departure near the group.
   local routes=QuestTriageCharDB.travel.routes
   local nearest, distance=nil,math.huge
