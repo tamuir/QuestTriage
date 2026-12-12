@@ -455,15 +455,14 @@ do
   assert(not no[1], "offered now (prerequisite done): back in the list")
 end
 
--- Readability: every text color in Core.lua, the secondary-text gray and the game's yellow and white reach 7:1
+-- Readability: every text color in Core.lua, the panel palette and the game's yellow and white reach 7:1
 -- (WCAG AAA) against the panel even with a white sky showing through it, down to QT.SOLID_ALPHA. Below that the
 -- text is outlined in black, so each color must also reach 7:1 against black.
 do
   local function lin(c) return c <= 0.03928 and c / 12.92 or ((c + 0.055) / 1.055) ^ 2.4 end
   local function lum(t) return 0.2126 * lin(t[1]) + 0.7152 * lin(t[2]) + 0.0722 * lin(t[3]) end
   local function ratio(a, b) local l1, l2 = lum(a), lum(b); if l1 < l2 then l1, l2 = l2, l1 end; return (l1 + 0.05) / (l2 + 0.05) end
-  local g = QT.META_GRAY
-  local colors = { { g, g, g, "secondary gray" }, { 1, 0.82, 0, "game yellow" }, { 1, 1, 1, "white" } }
+  local colors = { { 1, 0.82, 0, "game yellow" }, { 1, 1, 1, "white" } }
   for h in io.open("Core.lua"):read("*a"):gmatch('"ff(%x%x%x%x%x%x)"') do
     table.insert(colors, { tonumber(h:sub(1, 2), 16) / 255, tonumber(h:sub(3, 4), 16) / 255, tonumber(h:sub(5, 6), 16) / 255, h })
   end
@@ -476,6 +475,15 @@ do
     local w = 99
     for _, c in ipairs(colors) do w = math.min(w, ratio(c, bg)) end
     return w
+  end
+  local sky=overSky(QT.SOLID_ALPHA)
+  for name,ink in pairs(QT.PANEL_INK) do
+    assert(ratio(ink,sky)>=7,name)
+    for surface,c in pairs(QT.PANEL_SURFACE) do
+      local bg={}
+      for i=1,3 do bg[i]=c[i]*c[4]+sky[i]*(1-c[4]) end
+      assert(ratio(ink,bg)>=7,name.." on "..surface)
+    end
   end
   assert(worst(overSky(QT.SOLID_ALPHA)) >= 7, "plain text at the solid opacity")
   assert(worst(overSky(QT.SOLID_ALPHA - 0.01)) < 7, "QT.SOLID_ALPHA is the lowest that works, so outlines start right away")

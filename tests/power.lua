@@ -565,6 +565,9 @@ assert(not report:find("1–10",1,true))
 local visible=QT.BuildRows(QT.Triage(readyLog,player21),player21,{},{plan=hearthTrip,style="power",compact=true})
 assert(#visible==1 and visible[1].sub=="+1,650 XP · 2,013 XP left" and visible[1].planned)
 local expanded=QT.BuildRows(QT.Triage(readyLog,player21),player21,{},{plan=hearthTrip,style="power"})
+assert(visible[1].caption=="HAND IN  ·  Mangletooth" and visible[1].headline=="Tribes at War")
+assert(expanded[1].caption=="HAND IN" and expanded[1].headline=="Tribes at War")
+assert(expanded[1].text=="Hand in Tribes at War","pin and menu keep the full verb")
 local stops,actions={},0
 for _,row in ipairs(expanded) do
   assert(row.style~="routeStep","one row per stop")

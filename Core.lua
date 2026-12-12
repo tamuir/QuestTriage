@@ -21,11 +21,11 @@ QT.L = L
 
 -- Bucket ids, in the order they are shown. limit = rows shown before folding (nil = all).
 QT.BUCKETS = {
-  { id = "turnin", label = L["Turn in"],        color = "ff40ff40" },
-  { id = "now",    label = L["Do now"],         color = "ffffd100", limit = 5 },
-  { id = "group",  label = L["Needs a group"],  color = "ff7ec4ff" },
-  { id = "later",  label = L["Save for later"], color = "ffffa060", limit = 0 },
-  { id = "drop",   label = L["Drop"],           color = "ffb8b8b8", limit = 0 },
+  { id = "turnin", label = L["Turn in"],        color = "ff79ebc8" },
+  { id = "now",    label = L["Do now"],         color = "ffffd174", limit = 5 },
+  { id = "group",  label = L["Needs a group"],  color = "ff96ceff" },
+  { id = "later",  label = L["Save for later"], color = "ffffba75", limit = 0 },
+  { id = "drop",   label = L["Drop"],           color = "ffbfcee2", limit = 0 },
 }
 
 -- How far above you a quest can be before we call it "later".
@@ -34,10 +34,21 @@ QT.MAX_LEVELS_ABOVE = 2
 local function lower(s) return string.lower(s or "") end
 local function colored(hex, text) return "|c" .. hex .. text .. "|r" end
 
--- Readability: the panel background and the gray used for secondary text. Every text color in this file is
+-- Readability: the panel background and the colors used for text. Every text color in this file is
 -- checked in tests.lua to reach 7:1 contrast (WCAG AAA) against this background, even with a white sky behind it.
-QT.PANEL_BG = { 0.04, 0.04, 0.05, 0.95 } -- r, g, b, default alpha (the "Background opacity" setting)
-QT.META_GRAY = 0.784                      -- secondary text (#c8c8c8)
+QT.PANEL_BG = { 0.026, 0.045, 0.076, 0.95 }
+-- Shared by the Next card, timeline and party section. Check the text
+-- against each surface in tests.lua, including the translucent background.
+QT.PANEL_INK = {
+  main={0.94,0.96,1}, soft={0.75,0.81,0.89}, gold={1,0.82,0.45},
+  mint={0.45,0.92,0.81}, blue={0.59,0.81,1}, amber={1,0.73,0.46},
+}
+QT.PANEL_SURFACE = {
+  hero={0.105,0.131,0.18,0.96}, route={0.063,0.085,0.126,0.92},
+  current={0.157,0.128,0.092,0.94}, section={0.087,0.116,0.164,0.93},
+  crew={0.056,0.106,0.129,0.80}, party={0.053,0.146,0.162,0.94},
+  action={0.068,0.155,0.17,0.94}, forecast={0.067,0.128,0.20,0.94},
+}
 -- The lowest background opacity at which plain text still reaches 7:1 over a white sky (tests.lua checks it).
 -- Below it no text color can promise that, so every letter gets a black outline and reads on any background.
 QT.SOLID_ALPHA = 0.95
@@ -911,14 +922,14 @@ local function questTag(bucket, q, backAt)
     return q.isFailed and colored("ffff7a7a", L["failed"]) or colored("ffb8b8b8", L["grey"])
   end
   if bucket == "later" then
-    return colored("ffffa060", (backAt and L["at level %d"]:format(backAt)) or (q.deferred and L["saved"])
+    return colored("ffffba75", (backAt and L["at level %d"]:format(backAt)) or (q.deferred and L["saved"])
       or L["at level %d"]:format(q.level or 0))
   end
   local tags = {}
   if q.timeLeft then table.insert(tags, colored("ffff7a7a", QT.TimeLeft(q.timeLeft))) end
   if q.blockers and q.blockers[1] then table.insert(tags, colored("ffff7a7a", L["needs item"])) end
-  if q.slow then table.insert(tags, colored("ffffa060", L["slow"])) end
-  if q.upgrade then table.insert(tags, colored("ff40ff40", L["gear"])) end
+  if q.slow then table.insert(tags, colored("ffffba75", L["slow"])) end
+  if q.upgrade then table.insert(tags, colored("ff75ebcf", L["gear"])) end
   return table.concat(tags, " ")
 end
 
@@ -941,7 +952,7 @@ function QT.FightCheck(t, me)
   elseif diff >= 3 then
     verdict, color = L["level %d (+%d), very risky alone"]:format(t.level, diff), "ffff7a7a"
   elseif diff == 2 then
-    verdict, color = L["level %d (+2), risky: you'll miss more and it hits harder"]:format(t.level), "ffffa060"
+    verdict, color = L["level %d (+2), risky: you'll miss more and it hits harder"]:format(t.level), "ffffba75"
   elseif diff == 1 then
     verdict, color = L["level %d (+1), a bit tougher"]:format(t.level), "ffffd100"
   elseif cls == "rare" then
@@ -982,6 +993,14 @@ end
 -- { style = "hero"|"alert"|"note"|"header"|"zone"|"item"|"more", icon, text, sub, right, progress, kind, data, loc, tip, pin, questID }
 -- kind: "quest" (data = questID), "goto", "equip" (data = item link), "toggle" (data = section id), nil = not clickable.
 -- Nothing is listed twice: the Next step's quest or giver is left out of the lists below.
+-- Keep the destination visible when there is no route below the card.
+local function captionDestination(row)
+  local name=row.loc and row.loc.name
+  if row.caption and name and name~=row.headline and not (row.tripSummary and row.tripSummary:find(name,1,true)) then
+    row.caption=row.caption.."  ·  "..name
+  end
+end
+
 -- opts = { expanded = { [sectionId] = bool }, style, committed, death, compact } (see BestActions). groups = QT.PickupGroups (optional).
 function QT.BuildRows(buckets, player, power, opts, groups)
   opts = opts or {}
@@ -1012,7 +1031,21 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     if a.xp and a.xp > 0 and need and need > 0 then
       table.insert(meta, L["+%d%% of level"]:format(math.floor(a.xp / player.xpMax * 100 + 0.5)))
     end
+    -- Keep the complete action for the quest menu, pin, tooltip and debug
+    -- report. Present the verb and the quest name on separate lines.
+    local caption,headline
+    if a.planned and (a.icon=="pickup" or a.icon=="turnin" or a.icon=="objective") then
+      for _,job in ipairs(opts.plan.jobs or {}) do
+        if job.id==a.questID and job.title then
+          headline=job.title
+          caption=a.icon=="pickup" and L["Pick up"] or a.icon=="turnin" and L["Hand in"] or L["Objective"]
+          caption=caption:upper()
+          break
+        end
+      end
+    end
     add({ style = "hero", planned = a.planned, showRange = a.showRange, icon = a.icon, text = a.text,
+      caption=caption,headline=headline,
       tripSummary = a.tripSummary, sub = a.tripSummary or (#meta > 0 and table.concat(meta, "  ·  ") or nil),
       kind = a.kind, data = a.data, loc = a.loc, tip = a.tip, questID = a.questID, key = a.key, pinQuestID = a.pinQuestID, thenLoc = a.thenLoc, thenTitle = a.thenTitle, checklist = a.checklist,
       yards = a.loc and a.loc.yards, here = a.here, qlevel = a.qlevel, skips = a.skips })
@@ -1024,6 +1057,7 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     row.tip = row.tip or {}
     local short = nextStep.tripSummary or nextStep.stepDetail or nextStep.sub or QT.Where(nextStep.loc, player)
     if row.sub and row.sub~=short then table.insert(row.tip, 1, row.sub) end
+    captionDestination(row)
     row.sub = short
     row.checklist = nil
     return rows
@@ -1058,6 +1092,8 @@ function QT.BuildRows(buckets, player, power, opts, groups)
       end
       add({ style = "routeMore", title = title, text = title, total = #done + #stops, doneCount = #done, data = "route",
         tip = note and { note } or nil })
+    else
+      captionDestination(rows[1])
     end
   end
   rows.fightIndex = #rows + 1

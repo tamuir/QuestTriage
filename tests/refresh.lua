@@ -207,3 +207,41 @@ do
   panel:OnUpdate(0.25)
   assert(not nav:IsShown() and runs==before and #queue==0)
 end
+
+-- The same widgets can go from a planned trip to an ordinary action.
+-- The caption, node styling, party colors and progress must all reset.
+do
+  local function button(text)
+    for _,b in ipairs(env.buttons) do
+      if b:IsShown() and rawget(b,"text") and b.text.label==text then return b end
+    end
+    error("missing "..text)
+  end
+  local function same(a,b)
+    for i,v in ipairs(b) do assert(a[i]==v,"color mismatch") end
+  end
+  ns.lastSpecs={
+    {style="hero",text="Hand in Forest",caption="HAND IN",headline="Forest",sub="+250 XP"},
+    {style="routeStop",text="Druid",current=true,num=1},
+    {style="routeStop",text="Next village",num=2,last=true},
+    {style="header",kind="party",text="Party"},
+    {style="crew",text="Scout",progress=0.4,right="2/5"},
+  }
+  ns.RefreshPartyRows()
+  local hero,stop,nextStop,header,member=button("Forest"),button("Druid"),button("Next village"),button("Party"),button("Scout")
+  assert(hero.caption:IsShown() and hero.caption.label=="HAND IN" and hero.fullText=="Hand in Forest")
+  same(hero.caption.ink,ns.PANEL_INK.gold)
+  same(stop.bg.tint,ns.PANEL_SURFACE.current)
+  same(nextStop.bg.tint,ns.PANEL_SURFACE.route)
+  same(header.text.ink,ns.PANEL_INK.mint)
+  same(member.bar.fill,ns.PANEL_INK.mint)
+  local height=hero.height
+  ns.lastSpecs={{style="hero",text="Travel",sub="Follow the road"}}
+  for i=2,5 do ns.lastSpecs[i]={style="item",text="Other"} end
+  ns.RefreshPartyRows()
+  assert(hero==button("Travel") and not hero.caption:IsShown() and hero.height<height)
+  for _,r in ipairs({stop,nextStop,header,member}) do
+    assert(not r.bg:IsShown() and not r.accent:IsShown() and not r.bar:IsShown())
+    same(r.text.ink,ns.PANEL_INK.main)
+  end
+end

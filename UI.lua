@@ -2,6 +2,7 @@
 local addonName, QT = ...
 local L = QT.L
 
+local INK,SURFACE=QT.PANEL_INK,QT.PANEL_SURFACE
 local WIDTH = 340
 local PANEL_INSET, SCROLLBAR_W = 10, 20
 local RIGHT_W = 74   -- travel-time column
@@ -9,10 +10,10 @@ local BAR_W = 36     -- progress bar
 local ICONS = QT.ICONS -- defined in Guide.lua
 
 -- Secondary text: the game's small font in a light gray that stays readable (Blizzard's "disabled" gray
--- measured only 3.7:1 on the Next card). See QT.META_GRAY.
+-- measured only 3.7:1 on the Next card). See QT.PANEL_INK.soft.
 local metaFont = CreateFont("QuestTriageFontMeta")
 metaFont:CopyFontObject(GameFontHighlightSmall)
-metaFont:SetTextColor(QT.META_GRAY, QT.META_GRAY, QT.META_GRAY)
+metaFont:SetTextColor(unpack(INK.soft))
 -- The panel's own copies of the game fonts, so the outline below never touches Blizzard's shared ones.
 local function ownFont(name, from)
   local f = CreateFont(name)
@@ -52,14 +53,26 @@ frame:SetScript("OnDragStop", function(self)
   anchorTop()
 end)
 if frame.SetBackdrop then
-  frame:SetBackdrop({
-    bgFile = "Interface\\Buttons\\WHITE8X8",
-    edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-    tile = false, edgeSize = 16,
-    insets = { left = 4, right = 4, top = 4, bottom = 4 },
-  })
+  frame:SetBackdrop({bgFile="Interface\\Buttons\\WHITE8X8"})
   frame:SetBackdropColor(unpack(QT.PANEL_BG))
 end
+-- One thin frame edge. The shallow title strip stays out of the scroll area.
+local function edge(a,b,horizontal)
+  local t=frame:CreateTexture(nil,"BORDER")
+  t:SetPoint(a)
+  t:SetPoint(b)
+  if horizontal then t:SetHeight(1) else t:SetWidth(1) end
+  t:SetColorTexture(0.36,0.43,0.54,0.75)
+end
+edge("TOPLEFT","TOPRIGHT",true)
+edge("BOTTOMLEFT","BOTTOMRIGHT",true)
+edge("TOPLEFT","BOTTOMLEFT")
+edge("TOPRIGHT","BOTTOMRIGHT")
+local masthead=frame:CreateTexture(nil,"BORDER",nil,-1)
+masthead:SetPoint("TOPLEFT",1,-1)
+masthead:SetPoint("TOPRIGHT",-1,-1)
+masthead:SetHeight(26)
+masthead:SetColorTexture(0.09,0.12,0.17,0.72)
 frame:Hide()
 
 -- Background opacity (a setting). See-through below QT.SOLID_ALPHA: outline every letter so it stays readable.
@@ -74,14 +87,29 @@ function QT.SetOpacity(alpha)
 end
 
 local title = frame:CreateFontString(nil, "OVERLAY", "QuestTriageFontHeader")
-title:SetPoint("TOPLEFT", 12, -11)
+title:SetPoint("LEFT", frame, "TOPLEFT", 11, -14)
+title:SetTextColor(unpack(INK.main))
 title:SetText("Quest Triage")
 
 local sub = frame:CreateFontString(nil, "OVERLAY", "QuestTriageFontMeta")
 sub:SetPoint("LEFT", title, "RIGHT", 8, 0)
 
-local close = CreateFrame("Button", nil, frame, "UIPanelCloseButton")
-close:SetPoint("TOPRIGHT", -2, -2)
+local function titleButton(label,anchor)
+  local b=CreateFrame("Button",nil,frame)
+  b:SetSize(20,20)
+  if anchor then b:SetPoint("RIGHT",anchor,"LEFT",-2,0)
+  else b:SetPoint("TOPRIGHT",-5,-4) end
+  local bg=b:CreateTexture(nil,"BACKGROUND")
+  bg:SetAllPoints()
+  bg:SetColorTexture(0.18,0.24,0.32,0.42)
+  b:SetNormalFontObject("QuestTriageFontHeader")
+  b:SetHighlightFontObject("GameFontHighlight")
+  b:SetText(label)
+  return b
+end
+local close=titleButton("×")
+close:SetNormalFontObject("GameFontHighlightLarge")
+close:SetHighlightFontObject("GameFontNormalLarge")
 close:SetScript("OnClick", function()
   QT.SetShown(false)
   print("|cffffd100Quest Triage:|r " .. L["Hidden. Bring it back from the minimap's addon menu, or type /qt."])
@@ -90,7 +118,7 @@ end)
 -- Options (gear) and help (?) sit next to the close button.
 local gear = CreateFrame("Button", nil, frame)
 gear:SetSize(16, 16)
-gear:SetPoint("RIGHT", close, "LEFT", -2, 0)
+gear:SetPoint("RIGHT", close, "LEFT", -4, 0)
 gear:SetNormalAtlas("QuestLog-icon-setting")
 gear:SetHighlightAtlas("QuestLog-icon-setting", "ADD")
 gear:SetScript("OnClick", function() QT.OpenOptions() end)
@@ -103,20 +131,10 @@ gear:SetScript("OnEnter", function(self)
 end)
 gear:SetScript("OnLeave", GameTooltip_Hide)
 
-local help = CreateFrame("Button", nil, frame)
-help:SetSize(16, 16)
-help:SetPoint("RIGHT", gear, "LEFT", -4, 0)
-help:SetNormalFontObject("QuestTriageFontHeader")
-help:SetHighlightFontObject("GameFontHighlight")
-help:SetText("?")
+local help=titleButton("?",gear)
 
 -- Compact: only the Next step and its notes. "-" folds the lists away, "+" brings them back.
-local compactBtn = CreateFrame("Button", nil, frame)
-compactBtn:SetSize(16, 16)
-compactBtn:SetPoint("RIGHT", help, "LEFT", -4, 0)
-compactBtn:SetNormalFontObject("QuestTriageFontHeader")
-compactBtn:SetHighlightFontObject("GameFontHighlight")
-compactBtn:SetText("-")
+local compactBtn=titleButton("-",help)
 local redrawPanel, compactChanged
 local compactSetting -- the "Compact panel" setting (registerOptions): the button goes through it so both agree
 compactBtn:SetScript("OnClick", function()
@@ -191,7 +209,7 @@ local function pinRow(row)
   if row.sub:IsShown() then table.insert(lines, row.sub:GetText()) end
   for _, l in ipairs(row.tip or {}) do table.insert(lines, l) end
   local after = row.thenLoc and { loc = row.thenLoc, title = row.thenTitle } or nil
-  if not QT.SetWaypoint(row.loc, { icon = row.pin, title = row.text:GetText(), lines = lines,
+  if not QT.SetWaypoint(row.loc, { icon = row.pin, title = row.fullText or row.text:GetText(), lines = lines,
       questID = row.questID or row.pinQuestID, after = after }) then
     print("|cffffd100Quest Triage:|r " .. L["Can't place a map pin there (dungeon or other continent)."])
   end
@@ -207,7 +225,7 @@ end
 local function rowMenu(row)
   local questID = row.questID
   MenuUtil.CreateContextMenu(row, function(_, root)
-    root:CreateTitle(row.text:GetText())
+    root:CreateTitle(row.fullText or row.text:GetText())
     if row.loc then root:CreateButton(L["Show on map"], function() pinRow(row) end) end
     if row.hearth then
       root:CreateButton(L["Don't suggest this inn"], function()
@@ -364,7 +382,7 @@ local function onRowEnter(row)
   if row.kind == "equip" or row.kind == "bags" then
     GameTooltip:SetHyperlink(row.data)
   else
-    GameTooltip:SetText(row.text:GetText(), 1, 1, 1, 1, true)
+    GameTooltip:SetText(row.fullText or row.text:GetText(), 1, 1, 1, 1, true)
     if row.sub:IsShown() then GameTooltip:AddLine(row.sub:GetText(), 0.8, 0.8, 0.8, true) end
     for _, line in ipairs(row.tip or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
     if row.yards and not row.tripSummary then GameTooltip:AddLine(L["%s yd away"]:format(QT.Commas(row.yards)), 0.78, 0.78, 0.78) end
@@ -380,7 +398,7 @@ local function onRowEnter(row)
 end
 
 -- The route timeline. NODE_X lines its nodes up under the centre of the Next card's icon.
-local NODE_X, GOLD, RAIL_DIM, CARD = 21, { 1, 0.82, 0 }, { 0.62, 0.58, 0.48 }, { 0.1, 0.08, 0.045 }
+local NODE_X, GOLD, RAIL_DIM, CARD = 21, INK.gold, {0.56,0.64,0.75}, SURFACE.route
 local nodeFont = CreateFont("QuestTriageFontNode") -- the step numbers inside the route's nodes
 nodeFont:SetFont(STANDARD_TEXT_FONT, 9, "")
 local function circle(r, sublevel)
@@ -422,14 +440,20 @@ local function getRow(i)
   r.line:SetHeight(1)
   r.line:SetPoint("TOPLEFT", 0, 0)
   r.line:SetPoint("TOPRIGHT", 0, 0)
-  r.line:SetColorTexture(0.72, 0.68, 0.57, 0.45)
+  r.line:SetColorTexture(0.50, 0.62, 0.78, 0.21)
   r.icon = r:CreateTexture(nil, "ARTWORK", nil, 3)
   -- Route timeline: the line, and a node of up to three circles (ring, socket, core) under the icon.
   r.rail = r:CreateTexture(nil, "BORDER")
-  r.rail:SetWidth(2)
+  r.rail:SetWidth(1)
   r.rail:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
   r.ring, r.socket = circle(r, 0), circle(r, 1)
   r.num = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontNode")
+  if i==1 then
+    r.caption=r:CreateFontString(nil,"OVERLAY","QuestTriageFontMeta")
+    r.caption:SetJustifyH("LEFT")
+    r.caption:SetWordWrap(true)
+    r.caption:SetTextColor(unpack(GOLD))
+  end
   r.text = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontItem")
   r.text:SetJustifyH("LEFT")
   r.sub = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontMeta")
@@ -449,8 +473,10 @@ local function getRow(i)
   r.bar:SetMinMaxValues(0, 1)
   r.bar.bg = r.bar:CreateTexture(nil, "BACKGROUND")
   r.bar.bg:SetAllPoints()
-  r.bar.bg:SetColorTexture(1, 1, 1, 0.12)
-  r:SetHighlightTexture("Interface\\QuestFrame\\UI-QuestTitleHighlight", "ADD")
+  r.bar.bg:SetColorTexture(0.44,0.56,0.67,0.32)
+  local hover=r:CreateTexture(nil,"HIGHLIGHT")
+  hover:SetAllPoints()
+  hover:SetColorTexture(0.54,0.74,1,0.10)
   r:SetScript("OnClick", onRowClick)
   r:SetScript("OnMouseWheel", function(_, delta) onRouteWheel(delta) end)
   r:SetScript("OnEnter", onRowEnter)
@@ -551,6 +577,10 @@ local function measureRow(r,s,width,narrow)
   local h=r.text:GetStringHeight()+2*r.inset
   if s.style=="routeMore" then h=h+4 end
   if s.style=="hero" then
+    if s.caption then
+      r.caption:SetWidth(textWidth)
+      h=h+r.caption:GetStringHeight()+3
+    end
     if s.sub then
       r.sub:SetWidth(textWidth)
       h=h+r.sub:GetStringHeight()+3
@@ -623,21 +653,30 @@ local function layout(specs)
     local isHero = s.style == "hero"
     local isHeader, isForecast = s.style == "header", s.style == "forecast"
     local route = s.style == "routeStop"
-    local inset = route and 10 or (isHeader or isForecast or s.style=="crew" or s.style=="party") and 4 or 2 -- route rows leave line between their nodes
+    local inset = route and 7 or (isHeader or isForecast or s.style=="party") and 5 or s.style=="crew" and 4 or 2
     local barWidth=s.style=="crew" and (compact and 80 or 94) or BAR_W
     local column=s.style=="crew" and s.progress and 48 or RIGHT_W
-    local rightW = (s.right and column + 4 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and s.loc) and (s.showRange and 58 or 44) or 0)
+    local rightW = (s.right and column + 8 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and s.loc) and (s.showRange and 58 or 44) or 0)
     r.text:SetFontObject(st.font)
-    r.text:SetTextColor(_G[st.font]:GetTextColor())
+    local secondary=s.style=="note" or s.style=="zone" or s.style=="routeMore" or s.style=="more" or s.done
+    r.text:SetTextColor(unpack(secondary and INK.soft or s.current and GOLD or INK.main))
     r.text:ClearAllPoints()
-    r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
+    if i==1 then r.caption:SetShown(s.caption~=nil) end
+    if s.caption then
+      r.caption:SetPoint("TOPLEFT",left,-7)
+      r.caption:SetText(s.caption)
+      r.text:SetPoint("TOPLEFT",r.caption,"BOTTOMLEFT",0,-3)
+    else
+      r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
+    end
     r.textSpace,r.inset=left+rightW+4,inset
     r.right:SetWidth(column)
     if s.progress then r.bar:SetSize(barWidth,s.style=="crew" and 6 or 4) end
     r.text:SetJustifyH(s.half and "CENTER" or "LEFT")
     r.wrap=isHero or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast
     r.text:SetWordWrap(r.wrap)
-    r.text:SetText(s.text)
+    r.fullText=s.text
+    r.text:SetText(s.headline or s.text)
 
     if isHero and s.sub then
       r.sub:ClearAllPoints()
@@ -689,17 +728,17 @@ local function layout(specs)
     if route or s.rail then
       r.rail:SetPoint("TOP", r, "TOPLEFT", NODE_X, 0)
       r.rail:SetPoint("BOTTOM", r, "TOPLEFT", NODE_X, (route and not s.last) and -h or -h / 2)
-      r.rail:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], s.done and 0.25 or 0.5)
+      r.rail:SetColorTexture(RAIL_DIM[1], RAIL_DIM[2], RAIL_DIM[3], s.done and 0.25 or 0.55)
     end
     r.rail:SetShown(route or s.rail == true)
-    nodeAt(r.ring, route and (travel and 8 or 16), h, (travel or s.done) and RAIL_DIM or GOLD)
+    nodeAt(r.ring, route and (travel and 8 or 16), h, s.current and GOLD or RAIL_DIM)
     nodeAt(r.socket, route and not s.current and (travel and 4 or 13), h, CARD)
     r.num:SetShown(route and s.num ~= nil and not s.done)
     if r.num:IsShown() then
       r.num:SetText(s.num)
       r.num:ClearAllPoints()
       r.num:SetPoint("CENTER", r, "TOPLEFT", NODE_X + 0.5, -h / 2)
-      if s.current then r.num:SetTextColor(0.14, 0.1, 0.02) else r.num:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
+      if s.current then r.num:SetTextColor(0.14, 0.1, 0.02) else r.num:SetTextColor(unpack(INK.main)) end
     end
     if s.done then
       r.icon:SetTexture("Interface\\Buttons\\UI-CheckBox-Check")
@@ -709,44 +748,43 @@ local function layout(specs)
       r.icon:SetPoint("CENTER", r, "TOPLEFT", NODE_X, -h / 2)
       r.icon:Show()
     end
-    if s.done then r.text:SetTextColor(0.55, 0.55, 0.55)
-    elseif s.current then r.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
     r.right:ClearAllPoints()
-    if s.style=="crew" and s.progress==1 then r.right:SetTextColor(0.55,1,0.89)
-    else r.right:SetTextColor(QT.META_GRAY,QT.META_GRAY,QT.META_GRAY) end
-    r.right:SetPoint("RIGHT", (route and routeWindow or s.style=="crew" or isHeader) and -8 or -2, 0) -- clear of the route's scrollbar
+    local partyHeader=isHeader and s.kind=="party"
+    local tone=s.tone or (partyHeader or s.style=="crew" and s.progress==1) and "mint"
+      or route and s.current and "gold" or "soft"
+    r.right:SetTextColor(unpack(INK[tone]))
+    r.right:SetPoint("RIGHT", (route or s.style=="crew" or s.style=="party" or isHeader) and -8 or -4, 0)
     if s.right then r.right:SetText(s.right); r.right:Show() else r.right:Hide() end
     if s.progress then
       r.bar:ClearAllPoints()
       if s.right then r.bar:SetPoint("RIGHT", r.right, "LEFT", -6, 0) else r.bar:SetPoint("RIGHT", -2, 0) end
-      if s.style=="crew" then
-        r.bar:SetStatusBarColor(0.33,0.9,0.77)
-      else r.bar:SetStatusBarColor(1,0.82,0) end
+      r.bar:SetStatusBarColor(unpack(s.style=="crew" and INK.mint or GOLD))
       r.bar:SetValue(s.progress)
       r.bar:Show()
     else
       r.bar:Hide()
     end
     r.line:SetShown(isHeader)
-    -- The Next card and its route are one card: same gold edge, a slightly deeper ground under the stops.
-    local plan = route or s.style == "routeMore"
-    r.accent:SetShown(isHero or isForecast or plan)
-    r.bg:SetShown(isHero or isForecast or isHeader or plan or s.style=="flight" or s.style=="party" or s.style=="crew")
-    if s.style=="party" or s.style=="crew" then
-      if s.style=="party" then
-        r.bg:SetColorTexture(0.13,0.12,0.09,0.85)
-        if s.half~=2 then r.text:SetTextColor(1,0.82,0.34) end
-      else
-        r.bg:SetColorTexture(0.12,0.12,0.13,i%2==0 and 0.35 or 0.14)
-      end
-    elseif plan then
-      r.accent:SetColorTexture(1, 0.79, 0.2, 0.95)
-      r.bg:SetColorTexture(CARD[1], CARD[2], CARD[3], 0.88)
-    elseif isHero then
-      r.accent:SetColorTexture(1, 0.79, 0.2, 0.95)
-      r.bg:SetColorTexture(0.14, 0.11, 0.06, 0.88)
+    -- Set both layers on each pass. The same button can become a plain
+    -- quest row when the party panel folds or the route changes.
+    local surface,stripe
+    if isHero then
+      surface,stripe=SURFACE.hero,s.icon=="group" and INK.mint or GOLD
       heroRow = s.loc and r or nil
       if heroRow then attachCompass(r,s.showRange) end
+    elseif route or s.style=="routeMore" then
+      surface,stripe=s.current and SURFACE.current or SURFACE.route,GOLD
+    elseif isHeader then
+      surface=partyHeader and SURFACE.party or SURFACE.section
+      if partyHeader then
+        stripe=INK.mint
+        r.text:SetTextColor(unpack(INK.mint))
+      end
+    elseif s.style=="party" then
+      surface=s.half==2 and SURFACE.section or SURFACE.action
+      if s.half~=2 then r.text:SetTextColor(unpack(INK.mint)) end
+    elseif s.style=="crew" then
+      surface=SURFACE.crew
     elseif isForecast then
       local f = s.forecast
       local width = contentWidth - 12
@@ -762,14 +800,15 @@ local function layout(specs)
       readyXP:SetWidth(ready)
       readyXP:SetShown(ready > 0)
       xpTrack:Show()
-      r.accent:SetColorTexture(0.48, 0.74, 0.93, 0.95)
-      r.bg:SetColorTexture(0.07, 0.12, 0.16, 0.88)
+      surface,stripe=SURFACE.forecast,INK.blue
     elseif s.style=="flight" then
-      r.bg:SetColorTexture(0.04, 0.16, 0.16, 0.85)
-      r.text:SetTextColor(0.55, 1, 0.89)
-    elseif isHeader then
-      r.bg:SetColorTexture(0.12, 0.12, 0.13, 0.9)
+      surface=SURFACE.party
+      r.text:SetTextColor(unpack(INK.mint))
     end
+    r.bg:SetShown(surface~=nil)
+    if surface then r.bg:SetColorTexture(unpack(surface)) end
+    r.accent:SetShown(stripe~=nil)
+    if stripe then r.accent:SetColorTexture(stripe[1],stripe[2],stripe[3],1) end
 
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", s.half==2 and rowWidth+4 or 0, -y)
@@ -1162,7 +1201,7 @@ function QT.Render()
       if QuestTriageDB.opts.compact then
         local stat = QuestTriageDB.opts.stat
         local display = ready and forecast or (stat == "quests" and forecast) or (stat == "speed" and speed) or arrival
-        sub:SetPoint("LEFT", frame, "TOPLEFT", 12, -17)
+        sub:SetPoint("LEFT", frame, "TOPLEFT", 11, -14)
         sub:SetText(canLevel and display or (L["Level %d"]:format(player.level) .. (pct and (" · " .. pct .. "%") or "")))
       else
         sub:SetPoint("LEFT", title, "RIGHT", 8, 0)

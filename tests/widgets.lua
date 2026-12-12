@@ -11,6 +11,9 @@ local function widget()
     SetVerticalScroll=function(self,y) self.offset=y end,
     GetVerticalScroll=function(self) return rawget(self,"offset") or 0 end,
     SetText=function(self,text) self.label=text end,
+    SetTextColor=function(self,r,g,b) self.ink={r,g,b} end,
+    SetColorTexture=function(self,r,g,b,a) self.tint={r,g,b,a} end,
+    SetStatusBarColor=function(self,r,g,b) self.fill={r,g,b} end,
     SetSize=function(self,w,h) self.width,self.height=w,h end,
     SetPoint=function(self,anchor,x,y)
       if anchor=="TOPLEFT" and type(x)=="number" then self.x,self.y=x,y end
