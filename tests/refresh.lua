@@ -12,25 +12,7 @@ local env = setmetatable({
   GameRulesUtil={IsPlayerAtEffectiveMaxLevel=noop}, IsXPUserDisabled=noop,
   C_Map={GetBestMapForUnit=noop}, date=os.date, GetAddOnMetadata=noop,
 }, {__index=_G})
-env._G=env
-local function widget()
-  return setmetatable({
-    SetScript=function(self,event,fn) self[event]=fn end,
-    Show=function(self) self.shown=true end, Hide=function(self) self.shown=false end,
-    SetShown=function(self,v) self.shown=v end, IsShown=function(self) return self.shown==true end,
-    GetFont=function() return "test",12 end, GetFrameLevel=function() return 1 end,
-    GetHeight=function() return 800 end, GetStringHeight=function() return 12 end,
-    CreateTexture=widget,CreateFontString=widget,CreateMaskTexture=widget,
-  },{__index=function() return noop end})
-end
-env.UIParent=widget()
-env.CreateFrame=function(_,name)
-  local w=widget()
-  w.ScrollBar=widget()
-  if name then env[name]=w end
-  return w
-end
-env.CreateFont=function(name) env[name]=widget(); return env[name] end
+assert(loadfile("tests/widgets.lua"))(env)
 local ui=assert(loadfile("UI.lua"))
 setfenv(ui,env)
 ui("QuestTriage",ns)
@@ -95,3 +77,23 @@ ns.Render()
 ns.SetShown(false)
 drain()
 assert(runs==8 and ns.lastSpecs==previous)
+
+-- The live party section coexists with the fast target warning and the compact panel.
+ns.PartyRows=function()
+  return {{style="party",kind="party",text="Group"},{style="crew",text="Friend",right="1/2",progress=0.5}}
+end
+env.QuestTriageDB.opts.compact=false
+ns.SetShown(true)
+drain()
+local live=ns.lastSpecs
+assert(live[2].text=="Group" and live[3].text=="Friend")
+local count, index=runs,live.fightIndex
+for i=1,10 do ns.RefreshPartyRows() end
+assert(count==runs and index==live.fightIndex and live[3].text=="Friend")
+target={canAttack=true,level=20,name="Wolf"}
+event("PLAYER_TARGET_CHANGED")
+assert(live[live.fightIndex].fight and live[3].text=="Friend")
+env.QuestTriageDB.opts.compact=true
+ns.Render()
+drain()
+assert(ns.lastSpecs[2].text=="Group" and ns.lastSpecs[3].text=="Friend")

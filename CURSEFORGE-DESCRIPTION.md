@@ -19,7 +19,7 @@ Works **with or without Questie**: a bundled catalog of 970 quests (levels 1–6
 - **Stays on track.** It sticks with the quest you're doing and finishes what you started instead of jumping around.
 - **Timed quests first.** Need for a Cure and other quests with a timer jump to the top, with the minutes left. Prefer them only near the end, or never? It's a setting.
 - **Plans your travel.** Boats, zeppelins, the tram, portals, flight paths you know (and ones worth learning on the way), your hearthstone and class teleports, all in one route. Flight times are measured from your own flights.
-- **Level with friends.** Turn on party coordination (`/qt party on`, off by default) and your group lines up on the leader's quest, stays on an objective someone still needs, and shares flights everyone can take.
+- **Level with friends.** Opt in when another Quest Triage player joins. Compare progress, offer a missing quest and see who still needs help. Preview the party panel solo with `/questtriage party demo 3`.
 
 ![The Next card in a quest hub: Hand in Raptor Thieves to Gazrog, 2 more to do here](https://raw.githubusercontent.com/tamuir/QuestTriage/main/docs/images/batch-hub.jpg)
 
@@ -89,7 +89,10 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route` | Show each stop, its quest rewards and the XP left to level |
 | `/qt route bands` | Browse catalog zones for your race and faction by level band |
 | `/qt route 21` | Preview up to three trips for that level from your current position |
-| `/qt party on` or `/qt party off` | Toggle party route coordination on this character |
+| `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
+| `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
+| `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
+| `/questtriage party status` or `/questtriage party resync` | Check member status or request fresh progress |
 | `/qt stats` | Your leveling stats: XP per hour (session and recent), time to level, how fast objective credits come in |
 | `/qt unhide` | Bring back hidden and skipped quests and items |
 | `/qt reset` | Move the panel back to its starting spot |
@@ -110,7 +113,23 @@ WoW: Forever. Other versions aren't tested yet.
 Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
 
 **Does it collect any data?**
-Leveling history and flight measurements stay in your character's SavedVariables. If you enable party coordination, the addon sends your current quest ID, remaining credits and affordable flight connections to your party through the game's addon channel.
+Leveling history and flight measurements stay on your computer. Quest Triage uses short discovery messages in parties until you decline. Enabling party planning allows the addon to send active quest IDs, objective counts and affordable connections from a nearby flight master through WoW's party addon channel. Other addons in the party can receive that channel. Hidden quests are excluded. Peer progress stays in memory. Turning sharing off clears local peer data and sends a stop signal when messaging is available.
+
+## Leveling together
+
+Open Options → Quest Triage → Plan with your party. Characters that enabled the previous, narrower sharing option need to opt in again. Use the full command `/questtriage` if another addon uses `/qt`.
+
+- **Level together** gives shared work with nearby players a modest preference in Power Leveling. A much better solo opportunity can still win. This is a local recommendation, so players may see different routes.
+- **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
+- **Independent** shows progress while keeping your own route and travel options.
+
+Click the party heading to fold the section. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility. **Continue anyway** skips a help reminder for the current stop.
+
+Progress sync runs while the panel is hidden. Combat, raids and chat restrictions pause updates. A stale or unknown player cannot hold your route. Coordinated flights require recent confirmation from active participants. Enable **Coordinate hearthstones** separately to share your innkeeper ID and hearthstone cooldown during group planning. A shared hearth requires recent ready confirmations for the same inn from every active participant. Personal teleports stay out of shared routes.
+
+When a leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or nearby prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
+
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Try the ten scenarios or click **Exit demo**. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.

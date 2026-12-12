@@ -584,7 +584,7 @@ do
   assert(loadfile("Locales/deDE.lua"))("QuestTriage", ns)
   _G.GetLocale = nil
   local used = { Innkeeper = true, Repair = true } -- looked up by Questie's townsfolk kind (Guide.lua: L[kind])
-  for _, f in ipairs({ "Core.lua", "Api.lua", "Guide.lua", "UI.lua", "Party.lua", "Planner.lua", "Travel.lua" }) do
+  for _, f in ipairs({ "Core.lua", "Api.lua", "Guide.lua", "UI.lua", "Party.lua", "PartyPanel.lua", "PartySync.lua", "Planner.lua", "Travel.lua" }) do
     local fh = assert(io.open(f))
     local src = fh:read("*a")
     fh:close()
@@ -684,6 +684,7 @@ do
   assert(ns.ReadQuestLog()[1].shared == 0 and checks == 1)
 end
 
+assert(loadfile("tests/party.lua"))()
 assert(loadfile("tests/power.lua"))(QT)
 assert(loadfile("tests/refresh.lua"))(QT)
 assert(loadfile("tests/pins.lua"))(QT)

@@ -1,0 +1,304 @@
+-- Party rows use the normal panel pool. The demo never enters the planner or the transport.
+local _,QT=...
+local L=QT.L
+local folded,selected
+local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
+local nextMode={together="leader",leader="independent",independent="together"}
+local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"]}
+local names={"Arwyn","Thoran","Lin","Vela"}
+
+-- Copy only numeric goals into the preview. No simulated values reach the real quest log.
+local function demoQuest(d,player,ready)
+  local objectives={}
+  for i,need in ipairs(d.goals) do
+    local have=need
+    if not ready and i==d.focus then
+      have=math.max(0,need-math.max(1,math.ceil(need*(0.15+player*0.12))))
+    end
+    objectives[i]={have=have,need=need}
+  end
+  return {questID=d.id,title=d.title,isComplete=ready,objectives=objectives}
+end
+
+local function demoGroup(d)
+  local list={}
+  for i=1,d.size-1 do
+    local last=i==d.size-1
+    local ready=d.scene==3 or (d.scene==2 and not last)
+    local p=QT.PartyProgress(demoQuest(d,i,ready))
+    local online=d.scene~=6 or not last
+    list[i]={name=names[i],near=d.scene~=5 or not last,online=online,active=online,
+      leader=d.scene==8 and last,log=online and ((d.scene==4 and last) and {} or {[d.id]=p})}
+  end
+  return list
+end
+
+local function memberRow(name,p,extra,status)
+  local detail={name}
+  local right=status or L["Unknown"]
+  local progress
+  if p then
+    if p.ready then right=L["Ready"]; progress=1
+    elseif p.need and p.need>0 then
+      right=p.have.."/"..p.need
+      progress=p.have/p.need
+    else right=L["Active"] end
+    for i,v in ipairs(p.counts) do detail[#detail+1]=L["Objective %d · %s"]:format(i,v) end
+  end
+  return {style="crew",text=name:match("^[^-]+")..(extra or ""),right=right,progress=progress,tip=detail}
+end
+
+local function action(rows,text,op,data,tip)
+  rows[#rows+1]={style="party",text=text,kind="party",data={op=op,value=data},tip=tip}
+end
+
+-- Only the local character can authoritatively check its own quest history.
+local function catchUp(rows,members,byID)
+  if InCombatLockdown() or not C_QuestLog.IsQuestFlaggedCompleted then return end
+  for _,m in ipairs(members) do
+    local id=m.id
+    local q=m.leader and id and not byID[id] and QT.RouteQuests[id]
+    if q and not C_QuestLog.GetLogIndexForQuestID(id) and not C_QuestLog.IsQuestFlaggedCompleted(id) then
+      local hint=L["Leader · %s"]:format(q.title)
+      local tip={hint}
+      if q.min and q.min>UnitLevel("player") then
+        hint=L["Requires level %d"]:format(q.min)
+      else
+        for _,req in ipairs(q.all or {}) do
+          if not C_QuestLog.IsQuestFlaggedCompleted(req) then
+            local before=QT.RouteQuests[req] or byID[req]
+            if before then hint=L["First finish %s"]:format(before.title) end
+            break
+          end
+        end
+      end
+      local route=QT.catchUp
+      if route and route.target==id and QuestTriageDB.opts.style=="power" then
+        if QT.catchTarget==id then
+          action(rows,L["Stop catch-up"],"cancelCatch",nil,{hint,route.title})
+        else
+          action(rows,L["Catch up · %s"]:format(route.title),"catch",id,{hint,route.title})
+        end
+      else
+        rows[#rows+1]={style="note",text=hint,tip=tip}
+      end
+      return
+    end
+  end
+end
+
+local function hearthRows(rows,members,inn,wait,name)
+  if not inn then return end
+  local details={}
+  local longest=wait
+  local confirmed=0
+  local function add(player,home,seconds)
+    local text
+    if not home then text=L["Unknown"]
+    elseif home~=inn then text=L["Different inn"]
+    elseif seconds==0 then text=L["Ready"]
+    else text=string.format("%d:%02d",math.floor(seconds/60),seconds%60) end
+    if home==inn then
+      longest=math.max(longest,seconds)
+      confirmed=confirmed+1
+    end
+    details[#details+1]=player.." · "..text
+  end
+  add(L["You"],inn,wait)
+  local count=1
+  for _,m in ipairs(members) do
+    if m.active then
+      count=count+1
+      add(m.name,m.inn,m.wait)
+    end
+  end
+  if count==1 then return end
+  local right
+  if confirmed<count then right=confirmed.."/"..count
+  elseif longest==0 then right=L["Ready"]
+  else right=string.format("%d:%02d",math.floor(longest/60),longest%60) end
+  rows[#rows+1]={style="crew",text=L["Hearth · %s"]:format(name),right=right,tip=details}
+end
+
+local function summary(members)
+  local active=0
+  for _,m in ipairs(members) do if m.active then active=active+1 end end
+  return L["%d/%d synced"]:format(active+1,#members+1),active
+end
+
+function QT.PartyRows(quests,plan)
+  local d=QT.partyDemo
+  if not d and not QuestTriageCharDB.sharePlan then return end
+  local members=d and demoGroup(d) or QT.PartyMembers()
+  if not members or #members==0 then return end
+  local label,active=summary(members)
+  if not d and active==0 and not QT.HasPartyPeer() then return end
+  local rows={}
+  if d then
+    action(rows,(d.folded and "[+] " or "[-] ")..L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
+    rows[1].style,rows[1].right="header",d.scene.."/"..#scenes
+    if d.folded then return rows end
+    rows[2]={style="zone",text=d.title,tip={d.title,scenes[d.scene]}}
+  end
+  local first=plan and plan.steps[1]
+  local waiting=first and first.icon=="group" and first.key and first.key:match("^wait:")
+  local focus=first and first.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
+  local mode=QT.PartyMode()
+  if not d then
+    action(rows,(folded and "[+] " or "[-] ")..modes[mode],"fold",nil,
+      {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
+    rows[1].style,rows[1].right="header",label
+    if waiting then action(rows,L["Continue anyway"],"skip",focus) end
+    if folded then return rows end
+    if active==0 then
+      action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
+      return rows
+    end
+  end
+  local log,choices,byID=quests or {},{},{}
+  if d then
+    log={demoQuest(d,0,d.scene==2 or d.scene==3)}
+  end
+  local best
+  for _,q in ipairs(log) do
+    local id=q.questID
+    if id then
+      choices[#choices+1]=id
+      byID[id]=q
+      if not best then
+        for _,m in ipairs(members) do if QT.PeerProgress(m,id) then best=id; break end end
+      end
+    end
+  end
+  if not d and mode~="independent" then catchUp(rows,members,byID) end
+  local id=(waiting and focus) or (byID[selected] and selected) or (byID[focus] and focus) or best or choices[1]
+  local q=byID[id]
+  local missing,needed,ready=0,0,0
+  if q then
+    local nextID
+    for i,v in ipairs(choices) do if v==id then nextID=choices[i%#choices+1] end end
+    if not d and #choices>1 and not waiting then
+      action(rows,"›  "..q.title,"cycle",nextID,{L["Click to inspect another quest."]})
+    elseif not d then rows[#rows+1]={style="zone",text=q.title} end
+    local me=QT.PartyProgress(q)
+    rows[#rows+1]=memberRow(L["You"],me)
+    if me.ready then ready=1 else needed=1 end
+  end
+  for _,m in ipairs(members) do
+    local p=q and QT.PeerProgress(m,id)
+    local extra=m.leader and " · "..L["Leader"] or ""
+    local status
+    if not m.online then status=L["Offline"]
+    elseif m.stale then status=L["Stale"]
+    elseif m.active then
+      if m.near==false then extra=extra.." · "..L["Far"] end
+      if p then
+        if p.ready then ready=ready+1 else needed=needed+1 end
+      elseif m.log and q then status=L["Not listed"]; missing=missing+1
+      else status=L["Synced"] end
+    end
+    rows[#rows+1]=memberRow(m.name,p,extra,status)
+  end
+  if d then
+    rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
+    rows[#rows+1]={style="zone",text=scenes[d.scene]}
+  elseif ready==#members+1 then rows[#rows+1]={style="zone",text=L["Everyone is ready."]}
+  elseif needed>0 then rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)} end
+  if missing>0 then
+    if not d and not InCombatLockdown() and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id) then
+      action(rows,L["Share with party"],"share",id,{L["Missing from %d shared logs. Eligibility unknown."]:format(missing)})
+    else rows[#rows+1]={style="note",text=L["Missing from %d shared logs. Eligibility unknown."]:format(missing)} end
+  end
+  if d then
+    if d.scene==9 then
+      for i,m in ipairs(members) do m.inn,m.wait=1,i==#members and 134 or 0 end
+      hearthRows(rows,members,1,0,"Goldshire")
+    elseif d.scene==10 then
+      action(rows,L["Catch up · %s"]:format(d.title),"next",nil,{L["First finish %s"]:format(d.title)})
+    end
+    if d.scene==7 then rows[#rows+1]={style="note",text=L["Flight unconfirmed. Stay together on foot."]} end
+    action(rows,L["Next scenario"].."  ›","next")
+    rows[#rows].half=1
+    action(rows,L["Exit demo"],"stop")
+    rows[#rows].half=2
+  else
+    if mode~="independent" and QuestTriageCharDB.shareHearth then
+      hearthRows(rows,members,QT.HearthState())
+    end
+    action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
+    if active<#members then action(rows,L["Request update"],"sync") end
+    if selected then action(rows,L["Back to current quest"],"reset") end
+  end
+  return rows
+end
+
+function QT.PartyClick(data)
+  if InCombatLockdown() then return end
+  local op,id=data.op,data.value
+  if QT.partyDemo then
+    if op=="stop" then QT.StopPartyDemo(); return end
+    if op=="fold" then QT.partyDemo.folded=not QT.partyDemo.folded
+    else
+      QT.partyDemo.folded=false
+      QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
+    end
+    QT.RefreshPartyRows()
+    return
+  elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
+  elseif op=="cancelCatch" then QT.catchTarget=nil
+  elseif op=="fold" then folded=not folded
+  elseif op=="skip" then QT.SkipPartyWait(id)
+  elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
+  elseif op=="sync" then QT.ResyncParty()
+  elseif op=="cycle" then selected=id
+  elseif op=="reset" then selected=nil
+  elseif op=="share" and IsInGroup() and not IsInRaid() and QuestTriageCharDB.sharePlan
+      and C_QuestLog.GetLogIndexForQuestID(id) and C_QuestLog.IsPushableQuest(id) then
+    QuestUtil.ShareQuest(id)
+    return
+  end
+  if not QT.partyDemo and (op=="fold" or op=="cycle" or op=="reset" or op=="sync") then
+    QT.RefreshPartyRows()
+  else
+    QT.Render()
+  end
+end
+
+function QT.PartyCommand(msg)
+  if msg=="party stop" then QT.StopPartyDemo(); return end
+  if msg=="party status" then
+    local members=QT.PartyMembers()
+    print("Quest Triage · "..(members and summary(members) or L["No active sync"]).." · "..modes[QT.PartyMode()])
+    for _,m in ipairs(members or {}) do
+      print(m.name.." · "..(not m.online and L["Offline"] or m.stale and L["Stale"] or m.active and L["Synced"] or L["Unknown"]))
+    end
+    return
+  end
+  if msg=="party resync" then QT.ResyncParty(); return end
+  if msg=="party next" and QT.partyDemo then QT.PartyClick({op="next"}); return end
+  local size=msg=="party demo" and 2 or tonumber(msg:match("^party demo ([2-5])$"))
+  if size and not IsInGroup() and not InCombatLockdown() then
+    local d={size=size,scene=1,title=L["Training quest"],id=1,goals={10},focus=1}
+    for _,q in ipairs(QT.lastQuests or {}) do
+      if not q.isComplete and q.questID and q.title then
+        local goals,focus={},nil
+        for i,o in ipairs(q.objectives or {}) do
+          if i>8 then break end
+          if not issecretvalue(o.need) and type(o.need)=="number" and o.need>0 then
+            goals[#goals+1]=o.need
+            if not focus or o.need>goals[focus] then focus=#goals end
+          end
+        end
+        if focus and goals[focus]>1 then
+          d.title,d.id,d.goals,d.focus=q.title,q.questID,goals,focus
+          break
+        end
+      end
+    end
+    QT.partyDemo=d
+    QT.ShowPartyDemo()
+    return
+  end
+  print(L["While solo and out of combat, try /questtriage party demo 2–5."])
+end

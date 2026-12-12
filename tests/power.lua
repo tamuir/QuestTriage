@@ -1,5 +1,6 @@
 local QT = ...
-for _, f in ipairs({"RouteCatalog","TravelCatalog","Planner","Travel","Party"}) do
+StaticPopupDialogs={}
+for _, f in ipairs({"RouteCatalog","TravelCatalog","Planner","Travel","PartySync","Party","PartyPanel"}) do
   assert(loadfile(f..".lua"))("QuestTriage",QT)
 end
 
@@ -426,6 +427,7 @@ QT.TransportLocation=function(point) return QT.MapLocation(point[1],point[2]/100
 IsInGroup=function() return grouped end
 InCombatLockdown=function() return locked end
 IsMounted=never
+issecretvalue=never
 GetBindLocation=function() return "?" end
 C_Item={GetItemCount=function() return 0 end}
 C_Container={GetItemCooldown=function() return 0,0,1 end}
@@ -442,14 +444,33 @@ assert(flight().fare==50 and flight().seconds==73)
 grouped,QuestTriageCharDB.sharePlan=true,true
 IsInRaid=never
 C_ChatInfo={InChatMessagingLockdown=never}
+UnitInRange=function() return true,true end
+UnitIsGroupLeader=never
 UnitFullName=function(unit) if unit=="party1" then return "Rider","Realm" end end
-issecretvalue=never
 GetNumSubgroupMembers=function() return 1 end
+assert(flight(),"no synchronized peers must leave solo travel available")
+QT.ReceivePartyPlan("QTLevel1","Q:101:3","PARTY","Rider-Realm")
 assert(not flight())
 QT.ReceivePartyPlan("QTLevel1","R:25:77","PARTY","Rider-Realm")
 assert(flight())
 t=t+46
-assert(not flight())
+assert(flight() and not QT.PartyCanFly(25,77))
+-- A hello from another Quest Triage user asks once and answers; after a "no" this character stays silent.
+local asked,sent=0,{}
+StaticPopup_Visible=never
+StaticPopup_Show=function(which) if which=="QUESTTRIAGE_PARTY" then asked=asked+1 end end
+C_ChatInfo.SendAddonMessage=function(_,msg) table.insert(sent,msg) end
+GetNormalizedRealmName=function() return "Realm" end
+QuestTriageCharDB.sharePlan=nil
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Rider-Realm")
+assert(asked==1 and sent[1]=="A")
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Stranger")
+assert(asked==1)
+StaticPopupDialogs.QUESTTRIAGE_PARTY.OnCancel()
+t=t+10
+QT.ReceivePartyPlan("QTLevel1","H","PARTY","Rider-Realm")
+assert(asked==1 and #sent==1 and QuestTriageCharDB.sharePlan==false)
+QT.SetPartySharing(true)
 locked=true
 assert(not QT.PartyCanFly(25,77))
 

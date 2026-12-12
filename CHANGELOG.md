@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+- Added opt-in party progress, per-objective counts, manual quest sharing and help reminders for nearby teammates. Previous sharing users must opt in again.
+- Choose Level together, Follow leader or Independent. Power Leveling can favor nearby shared quests without forcing a distant leader stop.
+- Preview two to five players solo with `/questtriage party demo 3`. Explore ten scenarios under the normal Next card or use `/questtriage party stop` to exit.
+- Added optional catch-up routing through quest prerequisites and a separate opt-in for shared hearthstone readiness.
+- Added bounded party messages, hidden-panel progress updates, stale data cleanup and offline multiplayer tests.
+
 ## [0.6.4] - 2026-12-12
 
 - Reduced [frame freezes near level-up](https://github.com/tamuir/QuestTriage/issues/2) with large quest logs. Power Leveling reuses travel calculations and spreads longer searches across frames. Changing targets updates the fight warning without recalculating your route.

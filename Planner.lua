@@ -201,6 +201,11 @@ local function assess(jobs, origin, travel, keep, previous)
   if keep and stages[1] and stages[1].key == keep then
     score = math.min(score * 1.15, reward / math.max(1, secs - SWITCH_SECONDS))
   end
+  local bonus=0
+  for _,job in ipairs(jobs) do
+    if job.partyBonus then bonus=bonus+job.xp*job.partyBonus end
+  end
+  if bonus>0 and reward>0 then score=score*(1+bonus/reward) end
   return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used }
 end
 
@@ -627,6 +632,40 @@ function QT.PreviewBand(level)
   return table.concat(lines,"\n")
 end
 
+-- Find the next eligible step towards the leader's quest. A chain is a hint,
+-- never a license to bypass the regular pickup, quest-log and character filters.
+function QT.CatchUpJob(target,jobs,origin,level,race,faction,done)
+  if not target or not QT.RouteQuests[target] or done(target) then return end
+  local available,visited={},{}
+  for _,job in ipairs(jobs) do available[job.id]=job end
+  local best,distance
+  local remaining=48
+  local function visit(id,depth)
+    if remaining<=0 or depth>12 or visited[id] or done(id) then return end
+    remaining=remaining-1
+    visited[id]=true
+    local job=available[id]
+    if job then
+      local yards=QT.LegDistance(origin,job.steps[1].loc)
+      if yards<math.huge and (not best or yards<distance or yards==distance and id<best.id) then
+        best,distance=job,yards
+      end
+      return
+    end
+    local q=QT.RouteQuests[id]
+    if not q or not matchesCharacter(q,race,faction) or q.min>level or q.level>level+2
+        or q.level<level-5 or (q.closedBy and done(q.closedBy))
+        or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return end
+    for _,req in ipairs(q.all or {}) do visit(req,depth+1) end
+    if q.any then
+      for _,req in ipairs(q.any) do if done(req) then return end end
+      for _,req in ipairs(q.any) do visit(req,depth+1) end
+    end
+  end
+  visit(target,0)
+  return best
+end
+
 -- Compare currently eligible offers and accepted quests using the character's observed state.
 function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if not origin or player.level >= 60 then return end
@@ -725,10 +764,37 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
       end
     end
   end
-  local focus = QT.PartyFocus()
+  local mode=QT.PartyMode()
+  if not goalOnly and mode=="together" and db.sharePlan then
+    -- Bound the preference to 35%. Keep actual XP, ETA and level thresholds unchanged.
+    local peers=QT.PartyMembers()
+    if peers then
+      for _,job in ipairs(jobs) do
+        local shared,near=0,0
+        for _,m in ipairs(peers) do
+          if m.active and m.near then
+            near=near+1
+            if QT.PeerProgress(m,job.id) then shared=shared+1 end
+          end
+        end
+        if shared>0 then job.partyBonus=0.35*shared/near end
+      end
+    end
+  end
+  local focus = not goalOnly and mode~="independent" and db.sharePlan and QT.PartyFocus()
   if focus then
-    for _,job in ipairs(jobs) do
-      if job.id==focus then return QT.PlanTrips({job},origin,travel,db.committed) end
+    local direct
+    for _,job in ipairs(jobs) do if job.id==focus then direct=job; break end end
+    if direct and mode=="leader" then return QT.PlanTrips({direct},origin,travel,db.committed) end
+    if not held[focus] then
+      local nextJob=direct or QT.CatchUpJob(focus,jobs,origin,player.level,race,faction,done)
+      if nextJob then
+        travel.catchUp={target=focus,id=nextJob.id,title=nextJob.title}
+        if QT.catchTarget==focus then
+          local route=QT.PlanTrips({nextJob},origin,travel,db.committed)
+          if route then route.catchingUp=true; return route end
+        end
+      end
     end
   end
   local gap=(player.xpMax or 0)-(player.xp or 0)

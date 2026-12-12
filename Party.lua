@@ -1,14 +1,66 @@
--- Voluntary party addon messages contain quest IDs, remaining credits and discovered taxi IDs.
+-- Opt-in party state. All peer data is session-only.
 local _, QT = ...
 local L = QT.L
-local peers, lastSent = {}, 0
-function QT.ResetPartyPlan()
-  peers, lastSent = {}, 0
+local peers, lastSent, lastHello = {}, -10, -5
+local replies, retryHello = {}, false
+local skipped, lastRequest, lastResponse, leavePending
+local heard, dirty, roster = {}, true, {}
+local lastBind,bindSent
+local function restricted()
+  return InCombatLockdown() or C_ChatInfo.InChatMessagingLockdown()
+    or (C_ChatInfo.AreOutgoingAddonChatMessagesRestricted and C_ChatInfo.AreOutgoingAddonChatMessagesRestricted())
 end
+local function refresh()
+  if QT.RequestPartyRefresh then QT.RequestPartyRefresh() end
+end
+function QT.ResetPartyPlan()
+  peers, heard, lastSent, skipped = {}, {}, -10, nil
+  QT.catchTarget,QT.catchUp=nil,nil
+  lastBind,bindSent=nil,nil
+  QT.ResetPartySync()
+end
+
+-- A bare "H" tells other Quest Triage users in the party to ask their player. Silent after a "no".
+function QT.AnnounceParty()
+  local db = QuestTriageCharDB
+  retryHello=false
+  if (db.partyAsked and not db.sharePlan) or not IsInGroup() or IsInRaid() then return end
+  if restricted() then retryHello=true; return end
+  if GetTime() - lastHello < 5 then return end
+  lastHello = GetTime()
+  C_ChatInfo.SendAddonMessage("QTLevel1", "H", "PARTY")
+end
+
+function QT.SetPartySharing(on)
+  local db=QuestTriageCharDB
+  if not on and db.partyConsent==2 and IsInGroup() and not IsInRaid() then
+    leavePending=true
+    if not restricted() then
+      C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
+      leavePending=nil
+    end
+  elseif on then leavePending=nil end
+  db.sharePlan, db.partyAsked, db.partyConsent = on, true, on and 2 or nil
+  QT.ResetPartyPlan()
+  if on then
+    lastRequest=nil
+    QT.ResyncParty()
+  end
+  refresh()
+end
+
+StaticPopupDialogs.QUESTTRIAGE_PARTY = {
+  text = L["Plan together? Shares your active quest IDs, objective counts and affordable flight routes with the party. Change this anytime in Options."],
+  button1 = YES, button2 = NO, timeout = 0, whileDead = true, hideOnEscape = true,
+  OnAccept = function() QT.SetPartySharing(true) end,
+  OnCancel = function()
+    if IsInGroup() and not IsInRaid() then QT.SetPartySharing(false) end
+  end,
+}
 
 local function sharing()
   return QuestTriageCharDB.sharePlan and not InCombatLockdown() and IsInGroup() and not IsInRaid()
-    and not C_ChatInfo.InChatMessagingLockdown()
+    and not restricted()
 end
 
 local function member(unit)
@@ -17,24 +69,127 @@ local function member(unit)
   return name .. "-" .. ((realm and realm ~= "") and realm or GetNormalizedRealmName())
 end
 
+function QT.PartyRosterChanged()
+  local members={}
+  if IsInGroup() then QT.partyDemo=nil end
+  if IsInGroup() and not IsInRaid() then
+    for i=1,GetNumSubgroupMembers() do
+      local key=member("party"..i)
+      if key then members[key]=true end
+    end
+  end
+  for key in pairs(peers) do if not members[key] then peers[key]=nil end end
+  for key in pairs(heard) do if not members[key] then heard[key]=nil end end
+  for key in pairs(replies) do if not members[key] then replies[key]=nil end end
+  if not next(members) then
+    lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
+    lastResponse,lastRequest=nil,nil
+    lastBind,bindSent=nil,nil
+    QT.ResetPartySync()
+    if not IsInGroup() or IsInRaid() then StaticPopup_Hide("QUESTTRIAGE_PARTY") end
+  end
+  local joined=false
+  for key in pairs(members) do if not roster[key] then joined=true end end
+  roster=members
+  if QT.catchTarget and QT.PartyFocus()~=QT.catchTarget then QT.catchTarget,QT.catchUp=nil,nil end
+  if joined then QT.AnnounceParty() end
+end
+
+function QT.RetryPartyHello()
+  if retryHello then QT.AnnounceParty() end
+  if leavePending and not restricted() and IsInGroup() and not IsInRaid() then
+    C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
+    leavePending=nil
+  end
+end
+
 function QT.ReceivePartyPlan(prefix,msg,channel,sender)
-  if not sharing() or issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender) or issecretvalue(channel)
-      or prefix~="QTLevel1" or channel~="PARTY" or type(msg)~="string" or #msg>250 then return end
+  if issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender) or issecretvalue(channel)
+      or prefix~="QTLevel1" or channel~="PARTY" or type(sender)~="string" or type(msg)~="string" or #msg>250 then return end
+  if not IsInGroup() or IsInRaid() then return end
+  local greeting=msg=="H" or msg=="A"
+  if msg~="X" and restricted() then
+    if greeting then retryHello=true end
+    return
+  end
+  if not greeting and not QuestTriageCharDB.sharePlan then return end
   for i=1,4 do
     local unit="party"..i
     local key=member(unit)
     if key and (key==sender or key==sender.."-"..GetNormalizedRealmName()) then
+      if greeting then
+        local db=QuestTriageCharDB
+        if db.partyAsked and not db.sharePlan then return end
+        -- Acknowledge new members independently of the roster throttle.
+        -- An acknowledgement never triggers another reply.
+        if msg=="H" and GetTime()-(replies[key] or -5)>=5 then
+          replies[key]=GetTime()
+          C_ChatInfo.SendAddonMessage("QTLevel1","A","PARTY")
+          if db.sharePlan and not heard[key] then C_ChatInfo.SendAddonMessage("QTLevel1","Y","PARTY") end
+        end
+        if not db.partyAsked and not db.sharePlan and not StaticPopup_Visible("QUESTTRIAGE_PARTY") then
+          StaticPopup_Show("QUESTTRIAGE_PARTY")
+        end
+        return
+      end
+      if msg=="X" then
+        peers[key],heard[key]=nil,nil
+        refresh()
+        return
+      end
+      if msg=="Y" then
+        if not heard[key] then
+          heard[key]=true
+          QT.ResetPartySync()
+          refresh()
+        end
+        return
+      end
+      if msg=="?" then
+        local newcomer=not heard[key]
+        heard[key]=true
+        if newcomer or not lastResponse or GetTime()-lastResponse>=5 then
+          C_ChatInfo.SendAddonMessage("QTLevel1","Y","PARTY")
+          lastResponse,lastSent,bindSent=GetTime(),-10,nil
+          QT.ResetPartySync()
+        end
+        return
+      end
       local peer=peers[key] or {}
-      peers[key]=peer
+      if msg:sub(1,2)=="B:" then
+        if not heard[key] then return end
+        local inn,seconds=msg:match("^B:(%d+):(%d+)$")
+        if not inn or #inn>8 or #seconds>4 then return end
+        inn,seconds=tonumber(inn),tonumber(seconds)
+        local changed=peer.inn~=inn or (peer.wait==0)~=(seconds==0)
+        peer.inn,peer.wait,peer.bindAt=inn,seconds,GetTime()
+        peers[key]=peer
+        if changed then refresh() end
+        return
+      end
+      if msg:sub(1,2)=="S:" then
+        peers[key]=peer
+        if QT.ReceiveProgress(peer,msg) then heard[key]=true; refresh() end
+        return
+      end
       local id,left=msg:match("^Q:(%d+):(%-?%d+)$")
-      if id then
+      if id and #id<=9 and #left<=9 and tonumber(left)>=-1 then
+        peers[key]=peer
+        heard[key]=true
+        local changed=peer.id~=tonumber(id) or peer.left~=tonumber(left)
         peer.id,peer.left,peer.at=tonumber(id),tonumber(left),GetTime()
+        if changed then refresh() end
       else
         local from, destinations=msg:match("^R:(%d+):([%d,]*)$")
-        if from then
+        if from and #from<=9 and not destinations:find("^,") and not destinations:find(",$") and not destinations:find(",,") then
           local route={at=GetTime()}
-          for n in destinations:gmatch("%d+") do route[tonumber(n)]=true end
-          peer.routes=peer.routes or {}
+          for n in destinations:gmatch("%d+") do
+            if #n>9 then return end
+            route[tonumber(n)]=true
+          end
+          peers[key]=peer
+          -- Each client advertises only one departure at a time.
+          peer.routes={}
           peer.routes[tonumber(from)]=route
         end
       end
@@ -43,55 +198,182 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
   end
 end
 
+function QT.ResyncParty()
+  if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
+  lastRequest,lastSent=GetTime(),-10
+  QT.ResetPartySync()
+  C_ChatInfo.SendAddonMessage("QTLevel1","?","PARTY")
+end
+
+function QT.PartyMode()
+  return QuestTriageCharDB.partyMode or "together"
+end
+
+-- Missing, offline and stale members are never treated as ready or allowed to block progress.
+function QT.PartyMembers()
+  if not sharing() then return end
+  local list={}
+  for i=1,GetNumSubgroupMembers() do
+    local unit="party"..i
+    local key=member(unit)
+    local peer=peers[key]
+    local online=true
+    if UnitIsConnected then
+      local connected=UnitIsConnected(unit)
+      online=not issecretvalue(connected) and connected
+    end
+    local near,checked=UnitInRange(unit)
+    local leader=UnitIsGroupLeader(unit)
+    local m={name=key or unit,online=online,leader=not issecretvalue(leader) and leader}
+    if not issecretvalue(near) and not issecretvalue(checked) and checked then m.near=near end
+    if online and peer then
+      m.log=peer.logAt and GetTime()-peer.logAt<50 and peer.log or nil
+      if peer.at and GetTime()-peer.at<30 then m.id,m.left=peer.id,peer.left end
+      m.active=m.log or m.id
+      if peer.bindAt and GetTime()-peer.bindAt<25 and peer.inn>0 then
+        m.inn=peer.inn
+        -- Never infer readiness from a countdown reaching zero. Require a new confirmation.
+        m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(GetTime()-peer.bindAt)))
+      end
+      m.stale=not m.active and (peer.at or peer.logAt)
+    end
+    list[i]=m
+  end
+  return list
+end
+
+function QT.HasPartyPeer()
+  return next(heard)~=nil
+end
+
+function QT.PartyTravel()
+  if QT.PartyMode()=="independent" or not sharing() then return false end
+  for _,m in ipairs(QT.PartyMembers() or {}) do
+    if m.active then return true end
+  end
+  return false
+end
+
+function QT.PartyCanHearth(inn)
+  if not inn or not QuestTriageCharDB.shareHearth or QT.PartyMode()=="independent" then return false end
+  local any=false
+  for _,m in ipairs(QT.PartyMembers() or {}) do
+    if m.active then
+      if m.inn~=inn or m.wait~=0 then return false end
+      any=true
+    end
+  end
+  return any
+end
+
+local function sendBind(now)
+  local enabled=QuestTriageCharDB.shareHearth and QT.PartyMode()~="independent"
+  if not enabled and not lastBind then return end
+  if bindSent and now-bindSent<3 then return end
+  local inn,wait
+  if enabled then inn,wait=QT.HearthState() end
+  local state=inn and (inn..(wait==0 and ":ready" or ":waiting")) or nil
+  if state==lastBind and (not state or (bindSent and now-bindSent<10)) then return end
+  lastBind,bindSent=state,now
+  C_ChatInfo.SendAddonMessage("QTLevel1","B:"..(inn or 0)..":"..(inn and math.min(wait,9999) or 0),"PARTY")
+end
+
 function QT.PartyCanFly(from,to)
   if not sharing() then return false end
+  local any=false
   for i=1,GetNumSubgroupMembers() do
-    local peer=peers[member("party"..i)]
-    local route=peer and peer.routes and peer.routes[from]
-    if not route or not route[to] or GetTime()-route.at>45 then return false end
+    local unit="party"..i
+    local peer=peers[member(unit)]
+    local online=not UnitIsConnected or UnitIsConnected(unit)
+    if not issecretvalue(online) and online and peer then
+      local route=peer.routes and peer.routes[from]
+      if (peer.at and GetTime()-peer.at<30) or (peer.logAt and GetTime()-peer.logAt<50)
+          or (route and GetTime()-route.at<=45) then
+        if not route or not route[to] or GetTime()-route.at>45 then return false end
+        any=true
+      end
+    end
   end
-  return true
+  return any
 end
 
 function QT.PartyFocus()
   if not sharing() then return end
   for i=1,GetNumSubgroupMembers() do
     local unit="party"..i
-    if UnitIsGroupLeader(unit) then
+    local leader=UnitIsGroupLeader(unit)
+    local online=not UnitIsConnected or UnitIsConnected(unit)
+    if not issecretvalue(leader) and leader and not issecretvalue(online) and online then
       local p=peers[member(unit)]
       if p and p.id~=0 and p.at and GetTime()-p.at<30 then return p.id end
     end
   end
 end
 
+function QT.PeerProgress(m,id)
+  if m.log then return m.log[id] end
+  if m.id==id and m.left and m.left>=0 then return {left=m.left,ready=m.left==0,counts={}} end
+end
+
+function QT.SkipPartyWait(id)
+  skipped=id
+end
+
+function QT.PartyLogChanged()
+  dirty=true
+end
+
+function QT.PartyTimerNeeded()
+  local db=QuestTriageCharDB
+  return IsInGroup() and not IsInRaid() and (leavePending or retryHello or db.sharePlan)
+end
+
+function QT.PartyTick()
+  if not IsInGroup() or IsInRaid() then return end
+  QT.RetryPartyHello()
+  if not sharing() or not next(heard) or not QT.lastQuests then return end
+  local now=GetTime()
+  sendBind(now)
+  if QT.ProgressPending() or QT.ProgressDue()
+      or (dirty and (not QT.nextPartyCheck or now>=QT.nextPartyCheck)) then
+    if not QT.ProgressPending() then dirty=false end
+    QT.nextPartyCheck=now+3
+    QT.SendProgress(QT.lastQuests)
+  end
+end
+
 function QT.UpdatePartyPlan(plan,quests,travel)
+  QT.catchUp=nil
   if not sharing() then return end
+  if travel.catchUp and travel.catchUp.target==QT.PartyFocus() then QT.catchUp=travel.catchUp end
+  if not (plan and plan.catchingUp and QT.catchUp) then QT.catchTarget=nil end
   local first=plan and plan.steps[1]
-  local id=first and first.questID or (plan and plan.jobs[1].id)
+  local id=first and first.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
   local left=-1
   for _,q in ipairs(quests) do
-    if q.questID==id then
-      left=0
-      for _,o in ipairs(q.objectives) do left=left+math.max(0,(o.need or 0)-(o.have or 0)) end
-      if not q.isComplete then left=math.max(1,left) end
-      break
-    end
+    if q.questID==id then left=QT.PartyProgress(q).left; break end
   end
-  if id and left==0 and first and first.questID==id and first.icon=="turnin" then
-    for i=1,GetNumSubgroupMembers() do
-      local unit="party"..i
-      local key=member(unit)
-      local p=peers[key]
-      local near,checked=UnitInRange(unit)
-      if p and p.id==id and p.left>0 and GetTime()-p.at<30 and not issecretvalue(near) and not issecretvalue(checked)
-          and checked and near then
-        table.insert(plan.steps,1,{text=L["Help %s finish %s"]:format(key,QT.RouteQuests[id] and QT.RouteQuests[id].title or first.text),
-          key="wait:"..id, work=0, icon="group", questID=id, reason=L["Party member still needs %d credits."]:format(p.left)})
-        break
+  if skipped~=id then skipped=nil end
+  if id and left==0 and first and first.icon=="turnin" and skipped~=id and QT.PartyMode()~="independent" then
+    local names={}
+    for _,m in ipairs(QT.PartyMembers()) do
+      local p=QT.PeerProgress(m,id)
+      if p and p.left>0 and m.near then
+        names[#names+1]=m.name:match("^[^-]+").." ("..p.left..")"
       end
     end
+    if #names>0 then
+      local title=QT.RouteQuests[id] and QT.RouteQuests[id].title
+      if not title then
+        for _,q in ipairs(quests) do if q.questID==id then title=q.title; break end end
+      end
+      title=title or first.text
+      table.insert(plan.steps,1,{text=L["Help your party · %s"]:format(title),
+        key="wait:"..id,work=0,icon="group",questID=id,
+        reason=L["Remaining · %s"]:format(table.concat(names,", "))})
+    end
   end
-  if GetTime()-lastSent<10 then return end
+  if not next(heard) or GetTime()-lastSent<10 then return end
   lastSent=GetTime()
   C_ChatInfo.SendAddonMessage("QTLevel1","Q:"..(id or 0)..":"..left,"PARTY")
   -- Peers need a recently confirmed, affordable departure near the group.
@@ -104,7 +386,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if nearest then
     local destinations={}
     for node,fare in pairs(routes[nearest]) do
-      if fare<=travel.money then table.insert(destinations,tostring(node)) end
+      if fare<=travel.money and QuestTriageCharDB.travel.known[node] then table.insert(destinations,tostring(node)) end
     end
     local msg="R:"..nearest..":"..table.concat(destinations,",")
     if #msg<=250 then C_ChatInfo.SendAddonMessage("QTLevel1",msg,"PARTY") end

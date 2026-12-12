@@ -137,12 +137,31 @@ function QT.NearbyFlight(origin)
     tip={L["Talk to the flight master to learn this stop or confirm your routes and fares."]}}
 end
 
+-- The innkeeper ID identifies a shared destination across client locales.
+-- An unknown bind or inaccessible cooldown must never count as ready.
+function QT.HearthState()
+  local name=GetBindLocation()
+  if issecretvalue(name) or not name then return end
+  local start,duration,enabled=C_Container.GetItemCooldown(6948)
+  if issecretvalue(start) or issecretvalue(duration) or issecretvalue(enabled)
+      or enabled~=1 or not start or not duration then return end
+  local count=C_Item.GetItemCount(6948)
+  if issecretvalue(count) or not count or count<1 then return end
+  local seconds=math.max(0,math.ceil(start+duration-GetTime()))
+  for _,inn in ipairs(QT.BindPlaces) do
+    for _,alias in ipairs(inn[1]) do
+      if name==alias then return inn[6],seconds,name end
+    end
+  end
+  return nil,seconds,name
+end
+
 function QT.ReadTravel(origin)
   survey(origin)
   local db = QuestTriageCharDB.travel
   local faction = UnitFactionGroup("player") == "Horde" and 2 or 1
   local travel = { origin = origin, speed = 7, edges = {}, stations = {}, inns = {}, money = GetMoney() }
-  local grouped = IsInGroup()
+  local grouped = IsInGroup() and QT.PartyTravel()
   if not InCombatLockdown() and IsMounted() and not UnitOnTaxi("player") then
     local _, run = GetUnitSpeed("player")
     if not issecretvalue(run) and run and run > 7 then travel.speed = run end
@@ -194,8 +213,8 @@ function QT.ReadTravel(origin)
     end
   end
   travel.home = home
-  local start,duration,enabled=C_Container.GetItemCooldown(6948)
-  if not grouped and home and enabled==1 and C_Item.GetItemCount(6948)>0 and start and start+duration <= GetTime() then
+  local innID,seconds=QT.HearthState()
+  if home and seconds==0 and (not grouped or QT.PartyCanHearth(innID)) then
     edge(nil,home,12,L["Hearth to %s"]:format(bindName),"hearth")
   end
   if not grouped then

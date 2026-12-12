@@ -26,5 +26,7 @@ RouteCatalog.lua
 TravelCatalog.lua
 Planner.lua
 Travel.lua
+PartySync.lua
 Party.lua
+PartyPanel.lua
 UI.lua

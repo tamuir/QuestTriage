@@ -1,0 +1,516 @@
+-- Offline party simulation. Each player loads the real addon modules with
+-- private globals. The only link is a queued, party-scoped addon channel.
+local function noop() end
+local function at(x) return {inst=1,wx=x,wy=0,name="Stop "..x} end
+local function party(size)
+  local group={now=100,queue={},members={},sent=0}
+  function group:flush()
+    local deliveries=0
+    while #self.queue>0 do
+      local m=table.remove(self.queue,1)
+      deliveries=deliveries+1
+      assert(deliveries<=100,"unbounded party replies")
+      m.to:event("CHAT_MSG_ADDON",m.prefix,m.msg,m.channel,m.sender)
+    end
+  end
+  function group:roster()
+    for _,p in ipairs(self.members) do
+      p.others={}
+      for _,other in ipairs(self.members) do
+        if other~=p then table.insert(p.others,other) end
+      end
+      p:event("GROUP_ROSTER_UPDATE")
+    end
+    self:flush()
+  end
+  function group:add(i)
+    local p={name="Player"..i,realm=i%2==0 and "East" or "West",others={},money=50,
+      prompts=0,db={travel={routes={[25]={[77]=50}},known={[25]=true,[77]=true},times={}}}}
+    function p:event(e,...)
+      local f=self.env.QuestTriageFrame
+      f:OnEvent(e,...)
+    end
+    function p:answer(yes)
+      assert(self.popup,"no pending invitation")
+      local dialog=self.env.StaticPopupDialogs[self.popup]
+      self.popup=nil
+      if yes then dialog.OnAccept() else dialog.OnCancel() end
+    end
+    local function unit(token) return p.others[tonumber(token:match("^party(%d+)$"))] end
+    function p:load()
+      local env=setmetatable({
+        QuestTriageDB={shown=false},QuestTriageCharDB=self.db,StaticPopupDialogs={},SlashCmdList={},
+        C_Timer={After=noop},debugprofilestop=function() return 0 end,print=noop,
+        GetTime=function() return group.now end, GetNormalizedRealmName=function() return p.realm end,
+        IsInGroup=function() return #p.others>0 end, IsInRaid=function() return group.raid end,
+        GetNumSubgroupMembers=function() return #p.others end,
+        UnitFullName=function(token) local u=unit(token); if u then return u.name,u.realm end end,
+        UnitIsGroupLeader=function(token) return unit(token)==group.leader end,
+        UnitInRange=function(token) return not unit(token).far,true end,
+        InCombatLockdown=function() return p.combat end, issecretvalue=function(v) return v=="SECRET" end,
+        StaticPopup_Show=function(id) p.prompts=p.prompts+1; p.popup=id end,
+        StaticPopup_Visible=function(id) return p.popup==id end,
+        StaticPopup_Hide=function(id) if p.popup==id then p.popup=nil end end,
+        UnitFactionGroup=function() return "Horde" end, UnitRace=function() return "Orc","Orc",2 end,
+        GetMoney=function() return p.money end, IsMounted=noop, GetBindLocation=noop,
+        C_Container={GetItemCooldown=noop}, C_SpellBook={IsSpellKnown=noop},
+        C_QuestLog={GetNumQuestLogEntries=function() return 2,2 end,GetMaxNumQuestsCanAccept=function() return 40 end},
+        C_ChatInfo={
+          RegisterAddonMessagePrefix=function(prefix) p.prefix=prefix end,
+          InChatMessagingLockdown=function() return p.locked end,
+          SendAddonMessage=function(prefix,msg,channel)
+            assert(not p.combat and not p.locked and not group.raid and #p.others>0)
+            assert(channel=="PARTY" and prefix==p.prefix and #msg<=250)
+            if not p.db.sharePlan then assert(msg=="H" or msg=="A","shared before consent") end
+            group.sent=group.sent+1
+            for _,to in ipairs(p.others) do
+              if to.prefix==prefix then
+                local sender=p.realm==to.realm and p.name or p.name.."-"..p.realm
+                table.insert(group.queue,{to=to,prefix=prefix,msg=msg,channel=channel,sender=sender})
+              end
+            end
+          end,
+        },
+      },{__index=_G})
+      assert(loadfile("tests/widgets.lua"))(env)
+      local ns={ICONS={},RouteQuests={},FlightPoints={[25]={2,at(0)},[77]={2,at(3000)}},
+        TransitLinks={},FlightDistances={},BindPlaces={},RouteTeleports={},TransportLocation=function(loc) return loc end,
+        GuideReady=function() return true end}
+      for _,file in ipairs({"Core","Planner","Travel","PartySync","Party","PartyPanel","UI"}) do
+        local load=assert(loadfile(file..".lua"))
+        setfenv(load,env)
+        load("QuestTriage",ns)
+      end
+      self.env,self.qt,self.popup=env,ns,nil
+      self:event("ADDON_LOADED","QuestTriage")
+      assert(self.prefix=="QTLevel1")
+    end
+    function p:report(id,left)
+      local plan={origin=at(0),jobs={{id=id}},steps={{questID=id,icon=left==0 and "turnin" or "objective",text="Quest"}}}
+      local log={{questID=id,isComplete=left==0,objectives={{need=8,have=8-left}}}}
+      self.qt.UpdatePartyPlan(plan,log,self.qt.ReadTravel(plan.origin))
+      return plan.steps[1]
+    end
+    p:load()
+    self.members[#self.members+1]=p
+    return p
+  end
+  for i=1,size do group:add(i) end
+  group.leader=group.members[1]
+  return group
+end
+
+for size=2,5 do
+  local g=party(size)
+  local a,b,last=g.members[1],g.members[2],g.members[size]
+  g:roster()
+  for _,p in ipairs(g.members) do
+    assert(p.prompts==1,"expected one prompt in group of "..size..", got "..p.prompts)
+    p:answer(true)
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p:report(101,3) end
+  g:flush()
+  assert(not a.qt.PartyFocus() and b.qt.PartyFocus()==101)
+  -- A follower actually selects the leader's more distant quest if available.
+  local me={level=16}
+  local log={{questID=101,title="Leader",xp=100,isComplete=true,loc=at(500)},
+    {questID=102,title="Local",xp=500,isComplete=true,loc=at(10)}}
+  local function pick()
+    return b.qt.BuildPowerPlan(me,b.qt.Triage(log,me),{},at(0),{speed=7,edges={}}).jobs[1].id
+  end
+  assert(pick()==102,"leader should not override valuable nearby work")
+  b.db.partyMode="leader"
+  assert(pick()==101)
+  table.remove(log,1)
+  assert(pick()==102,"missing leader quest must allow local progress")
+  local wait=a:report(101,0)
+  assert(wait.key=="wait:101" and wait.reason:find("(3)",1,true))
+  for _,p in ipairs(a.others) do p.far=true end
+  assert(a:report(101,0).icon=="turnin")
+  for _,p in ipairs(a.others) do p.far=false end
+  assert(#a.qt.ReadTravel(at(0)).edges==1)
+  last.money=49
+  g.now=g.now+11
+  for _,p in ipairs(g.members) do p:report(101,0) end
+  g:flush()
+  assert(a:report(101,0).icon=="turnin" and #a.qt.ReadTravel(at(0)).edges==0)
+  last.money=50
+  last.db.travel.routes[25]={}
+  g.now=g.now+11
+  last:report(102,2)
+  g:flush()
+  assert(not a.qt.PartyCanFly(25,77))
+  g.leader=last
+  local before=g.sent
+  g:roster()
+  assert(g.sent==before,"leader changes must not restart discovery")
+  assert(a.qt.PartyFocus()==102)
+  last.db.travel.routes[25][77]=50
+  g.now=g.now+11
+  last:report(102,2)
+  g:flush()
+  assert(a.qt.PartyCanFly(25,77))
+  g.now=g.now+31
+  assert(not a.qt.PartyFocus())
+  g.now=g.now+15
+  assert(not a.qt.PartyCanFly(25,77))
+  assert(a.prompts==1)
+end
+
+-- Declining is per character, survives reload, and stops even greetings.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(false)
+  b:answer(true)
+  a:load()
+  g.now=g.now+11
+  local sent=g.sent
+  a:event("PLAYER_ENTERING_WORLD")
+  a:report(101,2)
+  b:event("PLAYER_ENTERING_WORLD")
+  g:flush()
+  assert(g.sent==sent+1 and not a.popup and not a.db.sharePlan)
+  a.env.SlashCmdList.QUESTTRIAGE("party on")
+  g:flush()
+  a:report(101,2)
+  g:flush()
+  assert(b.qt.PartyFocus()==101)
+  a:load()
+  a:event("PLAYER_ENTERING_WORLD")
+  g:flush()
+  assert(a.db.sharePlan and not a.popup and not b.popup)
+  a.env.SlashCmdList.QUESTTRIAGE("party off")
+  assert(not a.db.sharePlan and not a.qt.PartyFocus())
+end
+
+-- A member joins during the hello throttle. Leaving and rejoining must
+-- invalidate old quest and flight information, even with the same name.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true)
+  local c=g:add(3)
+  g:roster()
+  assert(c.prompts==1,"new member missed greeting")
+  c:answer(true)
+  g:flush()
+  g.leader=c
+  c:report(102,2); b:report(101,0)
+  g:flush()
+  assert(a.qt.PartyFocus()==102 and a.qt.PartyCanFly(25,77))
+  table.remove(g.members)
+  g:roster()
+  table.insert(g.members,c)
+  g:roster()
+  assert(not a.qt.PartyFocus() and a.qt.PartyCanFly(25,77),"unconfirmed member blocked participating peers")
+  g.now=g.now+11
+  a:event("CHAT_MSG_ADDON","QTLevel1","Q:102:1","PARTY","Player3-West")
+  assert(not a.qt.PartyCanFly(25,77),"reused stale route")
+end
+
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  a.combat,b.combat=true,true
+  g:roster()
+  assert(g.sent==0)
+  a.combat,b.combat=false,false
+  a:event("PLAYER_REGEN_ENABLED"); b:event("PLAYER_REGEN_ENABLED")
+  g:flush()
+  assert(a.popup and b.popup,"combat prevented discovery")
+  a:answer(true); b:answer(true)
+  local function inject(msg,sender,channel,prefix)
+    b:event("CHAT_MSG_ADDON",prefix or "QTLevel1",msg,channel or "PARTY",sender or "Player1-West")
+  end
+  inject("Q:99:1","Stranger-West"); inject("Q:99:1",nil,"GUILD"); inject("Q:99:1",nil,nil,"wrong")
+  inject("SECRET"); inject("Q:99:1","SECRET"); inject("Q:99:1"..string.rep("0",251))
+  inject("R:25:77,,88"); inject("Q:"..string.rep("9",200)..":1")
+  assert(not b.qt.PartyCanFly(25,77))
+  inject("Q:99:-999"); inject("Q:99:3junk")
+  assert(not b.qt.PartyFocus(),"invalid traffic changed the focus")
+  for _,mode in ipairs({"combat","locked","raid"}) do
+    local state=mode=="raid" and g or b
+    state[mode]=true
+    g.now=g.now+12
+    local sent=g.sent
+    b:report(101,3)
+    inject("Q:101:3")
+    assert(g.sent==sent and not b.qt.PartyFocus())
+    state[mode]=false
+    assert(not b.qt.PartyFocus())
+  end
+end
+-- No addon on the other end, raid conversion, and a chat restriction
+-- that ends independently of combat.
+do
+  local g=party(1)
+  local a=g.members[1]
+  g:roster()
+  assert(g.sent==0 and not a.popup)
+  local b=g:add(2)
+  b.prefix=nil
+  b.event=noop
+  g:roster()
+  assert(not a.popup and not a.qt.PartyCanFly(25,77))
+  a.qt.SetPartySharing(true)
+  a.qt.lastQuests={{questID=121}}
+  local before=g.sent
+  a.qt.PartyTick(); a:report(121,3)
+  assert(g.sent==before,"sent private data without a participant")
+end
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  a.locked,b.locked=true,true
+  g:roster()
+  assert(g.sent==0)
+  a.locked,b.locked=false,false
+  a.qt.RetryPartyHello(); b.qt.RetryPartyHello()
+  g:flush()
+  assert(a.popup and b.popup)
+  g.raid=true
+  g:roster()
+  assert(not a.popup and not b.popup and not a.db.partyAsked)
+end
+-- The interactive preview uses the actual panel with a fake roster and never sends.
+for size=2,5 do
+  local g=party(1)
+  local p=g.members[1]
+  g:roster()
+  p.qt.lastQuests={{questID=122,title="Done",isComplete=true},{questID=123,title="The Hunt",objectives={{have=1,need=2},{have=2,need=12}}}}
+  local original={style="hero",text="Real next step"}
+  p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
+  local cmd=p.env.SlashCmdList.QUESTTRIAGE
+  cmd("party demo "..size)
+  for scene=1,10 do
+    assert(p.qt.partyDemo.scene==scene)
+    local rows=p.qt.PartyRows()
+    assert(rows[2].text=="The Hunt" and #rows>=size+4)
+    local specs=p.qt.lastSpecs
+    assert(specs[1]==original and specs[2].text=="Real route" and specs[3].style=="header")
+    assert(specs[specs.fightIndex].text=="Real log")
+    if scene==1 then
+      assert(rows[3].right=="12/14" and rows[2].right=="0/"..size.." ready")
+    end
+    assert(p.qt.lastQuests[2].objectives[2].have==2)
+    if scene==3 then assert(rows[2].right==size.."/"..size.." ready") end
+    if scene==4 then assert(rows[size+2].right=="Not listed") end
+    if scene==6 then assert(rows[size+2].right=="Offline") end
+    cmd("party next")
+  end
+  p.qt.PartyClick({op="fold"})
+  assert(#p.qt.lastSpecs==4)
+  cmd("party stop")
+  assert(#p.qt.lastSpecs==3 and p.qt.lastSpecs[1]==original and p.qt.lastSpecs.fightIndex==3)
+  assert(g.sent==0 and not p.db.sharePlan and not p.qt.partyDemo and not p.env.QuestTriageFrame:IsShown())
+end
+
+-- Share the filtered active log even with the panel hidden. Reordered pages commit atomically.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local log={}
+  for i=1,40 do
+    log[i]={questID=100+i,title="Hunt "..i,objectives={{need=8,have=6},{need=4,have=3}}}
+  end
+  b.qt.lastQuests=log
+  local start=g.sent
+  b.qt.PartyTick()
+  assert(g.sent==start+1)
+  local first=table.remove(g.queue,1)
+  while b.qt.ProgressPending() do g.now=g.now+1; b.qt.PartyTick() end
+  g:flush()
+  assert(not a.qt.PartyMembers()[1].log)
+  a:event("CHAT_MSG_ADDON",first.prefix,first.msg,first.channel,first.sender)
+  local peer=a.qt.PartyMembers()[1]
+  assert(peer.log[140].left==3 and peer.log[101].counts[2]=="3/4")
+  assert(g.sent-start<=5,"excessive packet count")
+  local stable=g.sent
+  g.now=g.now+4; b.qt.PartyTick()
+  assert(g.sent==stable,"unchanged snapshot repeated")
+  local corrupt={"S:9:1:1:1=0oops;","S:10:1:18:","S:11:1:1:1=07/6;","S:12:1:1:1=0,;", "S:13:1:1:1=05/6;;"}
+  for _,msg in ipairs(corrupt) do a:event("CHAT_MSG_ADDON","QTLevel1",msg,"PARTY","Player2-East") end
+  assert(a.qt.PartyMembers()[1].log[140].left==3)
+  c:report(101,6); g:flush()
+  local step=a:report(101,0)
+  assert(step.reason:find("Player2") and step.reason:find("Player3"))
+  local rows=a.qt.PartyRows(log,{steps={step}})
+  assert(rows[2].data.op=="skip")
+  a.qt.SkipPartyWait(101)
+  assert(a:report(101,0).icon=="turnin")
+  b.qt.SetPartySharing(false); g:flush()
+  assert(not a.qt.PartyMembers()[1].active)
+  g.now=g.now+51
+  assert(not a.qt.PartyMembers()[2].active)
+end
+
+-- A small shared-work preference should resolve a close call without changing XP or time.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  a:report(101,0); g:flush()
+  local me={level=16}
+  local log={{questID=101,title="Shared",xp=100,isComplete=true,loc=at(110)},
+    {questID=102,title="Solo",xp=100,isComplete=true,loc=at(-100)}}
+  local function pick()
+    return b.qt.BuildPowerPlan(me,b.qt.Triage(log,me),{},at(0),{speed=7,edges={}})
+  end
+  local plan=pick()
+  assert(plan.jobs[1].id==101 and plan.xp==100)
+  b.db.partyMode="independent"
+  assert(pick().jobs[1].id==102)
+  b.db.partyMode="leader"
+  assert(pick().seconds==plan.seconds)
+end
+-- Existing users must consent to the larger payload. Check restricted delivery and retry.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  a.db.sharePlan,a.db.partyAsked=true,true
+  a:load()
+  assert(not a.db.sharePlan and not a.db.partyAsked)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  b.qt.lastQuests={{questID=101,title="Wolves",objectives={{need=5,have=2}}}}
+  b.qt.PartyTick(); g:flush()
+  assert(a.qt.PartyMembers()[1].log[101].left==3)
+  local sent=g.sent
+  b.env.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted=function() return true end
+  g.now=g.now+4
+  b.qt.lastQuests[1].objectives[1].have=4
+  b.qt.PartyLogChanged(); b.qt.PartyTick()
+  assert(g.sent==sent)
+  b.env.C_ChatInfo.AreOutgoingAddonChatMessagesRestricted=nil
+  b.qt.PartyTick(); g:flush()
+  assert(a.qt.PartyMembers()[1].log[101].left==1)
+  a.qt.RouteQuests[102]={title="Gnolls",min=8,all={101}}
+  a.env.UnitLevel=function() return 16 end
+  a.env.C_QuestLog.GetLogIndexForQuestID=noop
+  a.env.C_QuestLog.IsQuestFlaggedCompleted=noop
+  a.qt.RouteQuests[101]={title="Wolves"}
+  g.leader=b
+  b:report(102,2); g:flush()
+  local rows=a.qt.PartyRows({},nil)
+  assert(rows[2].text=="First finish Wolves")
+  b.qt.SetPartySharing(false); g:flush()
+  assert(not a.qt.PartyRows({},nil))
+end
+-- Coordinated hearthstones require explicit opt-in and recent positive confirmations.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g.now=0
+  g:roster()
+  for _,p in ipairs(g.members) do
+    p:answer(true)
+    p.home="Lake"
+    p.cooldown=0
+    p.env.GetBindLocation=function() return p.home end
+    p.env.C_Container.GetItemCooldown=function() return 0,p.cooldown,1 end
+    p.env.C_Item={GetItemCount=function() return 1 end}
+    p.qt.BindPlaces={{{"Lake"},1,10,10,12,123},{{"Hill"},1,20,20,13,456}}
+    p.qt.RouteInns={}
+    p.qt.MapLocation=function(_,x) return at(x) end
+    p.qt.lastQuests={{questID=100,title="Wolves"}}
+  end
+  g:flush()
+  local function tick()
+    for _,p in ipairs(g.members) do p.qt.PartyTick() end
+    g:flush()
+  end
+  local function route()
+    for _,edge in ipairs(a.qt.ReadTravel(at(0)).edges) do
+      if edge.once=="hearth" then return true end
+    end
+  end
+  tick()
+  assert(not route() and not a.qt.PartyMembers()[1].inn)
+  a.db.shareHearth,b.db.shareHearth=true,true
+  tick()
+  assert(not route(),"an unknown member cannot confirm a shared hearth")
+  c.db.shareHearth=true
+  c.cooldown=8
+  tick()
+  assert(not route())
+  local rows=a.qt.PartyRows(a.qt.lastQuests)
+  assert(rows[#rows-1].right=="0:08")
+  g.now=9
+  assert(not route(),"must not guess readiness when a countdown expires")
+  tick()
+  assert(route())
+  c.home="Hill"; g.now=13; tick()
+  assert(not route(),"different binds")
+  c.home="Lake"; g.now=17; tick()
+  assert(route())
+  c.db.shareHearth=false; g.now=21; tick()
+  assert(not route())
+  c.db.shareHearth=true; g.now=25; tick()
+  assert(route())
+  g.now=46
+  b:report(100,1); c:report(100,1); g:flush()
+  g.now=51
+  assert(not route(),"confirmation expired")
+  a.db.partyMode="independent"
+  assert(route(),"independent mode retains solo travel")
+end
+
+-- Work back through both mandatory and alternative chains, without forcing a detour.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=b.qt
+  local function quest(id,all,any)
+    qt.RouteQuests[id]={title="Q"..id,all=all,any=any,level=16,min=12,faction="H",races=0}
+  end
+  quest(201,{202}); quest(202,nil,{101,102})
+  local jobs={{id=101,steps={{loc=at(200)}}},{id=102,steps={{loc=at(500)}}}}
+  local completed={}
+  local function done(id) return completed[id] end
+  local function choose() return qt.CatchUpJob(201,jobs,at(0),16,2,"H",done) end
+  assert(choose()==jobs[1])
+  completed[102]=true
+  assert(not choose(),"alternative already satisfied")
+  completed[102]=nil
+  qt.RouteQuests[202].all={201}
+  assert(choose()==jobs[1])
+  qt.RouteQuests[202].all=nil
+  b.db.hidden[202]=true
+  assert(not choose())
+  b.db.hidden[202]=nil
+  qt.RouteQuests[201].faction="A"
+  assert(not choose())
+  qt.RouteQuests[201].faction="H"
+  b.env.C_QuestLog.IsQuestFlaggedCompleted=done
+  b.env.C_QuestLog.GetLogIndexForQuestID=noop
+  b.env.UnitLevel=function() return 16 end
+  a:report(201,3); g:flush()
+  local me={level=16}
+  local log={{questID=101,title="Catch up",xp=100,isComplete=true,loc=at(200)},
+    {questID=103,title="Local",xp=500,isComplete=true,loc=at(10)}}
+  local function plan()
+    local travel=qt.ReadTravel(at(0))
+    local route=qt.BuildPowerPlan(me,qt.Triage(log,me),{},at(0),travel)
+    qt.UpdatePartyPlan(route,log,travel)
+    return route
+  end
+  assert(plan().jobs[1].id==103)
+  local rows=qt.PartyRows(log)
+  assert(rows[2].data.op=="catch")
+  qt.Render=noop
+  qt.PartyClick(rows[2].data)
+  assert(plan().jobs[1].id==101)
+  qt.PartyClick(qt.PartyRows(log)[2].data)
+  assert(plan().jobs[1].id==103)
+  g.now=g.now+31
+  assert(plan().jobs[1].id==103 and not qt.catchUp)
+end
+print("Party simulation passed (2-5 players)")

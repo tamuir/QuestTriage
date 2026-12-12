@@ -278,6 +278,10 @@ local routeOpen, routeOffset, routeWindow, onRouteWheel = false
 local ROUTE_FOLDED, ROUTE_OPEN = 3, 10
 
 local function onRowClick(row, button)
+  if row.kind=="party" then
+    if button=="LeftButton" then QT.PartyClick(row.data) end
+    return
+  end
   if button == "RightButton" then
     if row.questID or row.loc or row.kind == "equip" then rowMenu(row) end
   elseif IsShiftKeyDown() and row.questID then
@@ -461,6 +465,8 @@ end
 
 -- Per style: font, icon size, left inset, gap before the row. Rows are one line except the Next card and notes.
 local STYLE = {
+  party = {font="QuestTriageFontItem", x=9, gap=3},
+  crew = {font="QuestTriageFontItem", x=10, gap=1},
   hero   = { font = "QuestTriageFontHero", icon = 26, x = 8, gap = 0 },
   forecast = { font = "QuestTriageFontItem", x = 9, gap = 3 },
   note   = { font = "QuestTriageFontMeta", x = 8, gap = 3 },
@@ -535,7 +541,8 @@ local function layout(specs)
   for i, s in ipairs(specs) do
     local st = STYLE[s.style] or STYLE.item
     local r = getRow(i)
-    y = y + (i > 1 and st.gap or 0)
+    local rowWidth=s.half and math.floor((contentWidth-4)/2) or contentWidth
+    if s.half~=2 then y = y + (i > 1 and st.gap or 0) end
     r.kind, r.data, r.tip, r.loc, r.pin = s.kind, s.data, s.tip, s.loc, s.pin or s.icon
     r.forecast, r.tripSummary = s.forecast, s.tripSummary
     r.questID, r.drop, r.yards, r.retry = s.questID, s.drop, s.yards or (s.loc and s.loc.yards), s.retry
@@ -560,13 +567,16 @@ local function layout(specs)
     local isHero = s.style == "hero"
     local isHeader, isForecast = s.style == "header", s.style == "forecast"
     local route = s.style == "routeStop"
-    local inset = route and 10 or (isHeader or isForecast) and 4 or 2 -- route rows leave line between their nodes
-    local rightW = (s.right and RIGHT_W + 4 or 0) + (s.progress and BAR_W + 6 or 0) + ((isHero and r.loc) and 40 or 0)
+    local inset = route and 10 or (isHeader or isForecast or s.style=="crew" or s.style=="party") and 4 or 2 -- route rows leave line between their nodes
+    local barWidth=s.style=="crew" and (compact and 80 or 94) or BAR_W
+    local column=s.style=="crew" and s.progress and 48 or RIGHT_W
+    local rightW = (s.right and column + 4 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and r.loc) and 40 or 0)
     r.text:SetFontObject(st.font)
     r.text:SetTextColor(_G[st.font]:GetTextColor())
     r.text:ClearAllPoints()
     r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
-    r.text:SetWidth(contentWidth - left - rightW - 4)
+    r.text:SetWidth(rowWidth - left - rightW - 4)
+    r.text:SetJustifyH(s.half and "CENTER" or "LEFT")
     r.text:SetWordWrap(s.style == "flight" or s.tripSummary ~= nil or not compact and (isHero or isForecast or s.style == "note" or s.style == "alert"))
     r.text:SetText(s.text)
     local h = r.text:GetStringHeight() + 2 * inset
@@ -629,11 +639,18 @@ local function layout(specs)
     if s.done then r.text:SetTextColor(0.55, 0.55, 0.55)
     elseif s.current then r.text:SetTextColor(GOLD[1], GOLD[2], GOLD[3]) end
     r.right:ClearAllPoints()
-    r.right:SetPoint("RIGHT", (route and routeWindow) and -8 or -2, 0) -- clear of the route's scrollbar
+    r.right:SetWidth(column)
+    if s.style=="crew" and s.progress==1 then r.right:SetTextColor(0.55,1,0.89)
+    else r.right:SetTextColor(QT.META_GRAY,QT.META_GRAY,QT.META_GRAY) end
+    r.right:SetPoint("RIGHT", (route and routeWindow or s.style=="crew" or isHeader) and -8 or -2, 0) -- clear of the route's scrollbar
     if s.right then r.right:SetText(s.right); r.right:Show() else r.right:Hide() end
     if s.progress then
       r.bar:ClearAllPoints()
+      r.bar:SetSize(barWidth,s.style=="crew" and 6 or 4)
       if s.right then r.bar:SetPoint("RIGHT", r.right, "LEFT", -6, 0) else r.bar:SetPoint("RIGHT", -2, 0) end
+      if s.style=="crew" then
+        r.bar:SetStatusBarColor(0.33,0.9,0.77)
+      else r.bar:SetStatusBarColor(1,0.82,0) end
       r.bar:SetValue(s.progress)
       r.bar:Show()
     else
@@ -643,8 +660,15 @@ local function layout(specs)
     -- The Next card and its route are one card: same gold edge, a slightly deeper ground under the stops.
     local plan = route or s.style == "routeMore"
     r.accent:SetShown(isHero or isForecast or plan)
-    r.bg:SetShown(isHero or isForecast or isHeader or plan or s.style=="flight")
-    if plan then
+    r.bg:SetShown(isHero or isForecast or isHeader or plan or s.style=="flight" or s.style=="party" or s.style=="crew")
+    if s.style=="party" or s.style=="crew" then
+      if s.style=="party" then
+        r.bg:SetColorTexture(0.13,0.12,0.09,0.85)
+        if s.half~=2 then r.text:SetTextColor(1,0.82,0.34) end
+      else
+        r.bg:SetColorTexture(0.12,0.12,0.13,i%2==0 and 0.35 or 0.14)
+      end
+    elseif plan then
       r.accent:SetColorTexture(1, 0.79, 0.2, 0.95)
       r.bg:SetColorTexture(CARD[1], CARD[2], CARD[3], 0.88)
     elseif isHero then
@@ -677,8 +701,8 @@ local function layout(specs)
     r.arrow:SetShown(isHero and r.loc ~= nil)
 
     r:ClearAllPoints()
-    r:SetPoint("TOPLEFT", 0, -y)
-    r:SetSize(contentWidth, h)
+    r:SetPoint("TOPLEFT", s.half==2 and rowWidth+4 or 0, -y)
+    r:SetSize(rowWidth, h)
     r.interactive = s.kind ~= nil or s.questID ~= nil
     local wheel = routeWindow ~= nil and (route or s.style == "routeMore")
     r:EnableMouse(r.interactive or wheel)
@@ -687,7 +711,7 @@ local function layout(specs)
     r:SetMouseClickEnabled(r.interactive and not faded)
     r:Show()
     if route then routeTop, routeBottom = routeTop or y, y + h end
-    y = y + h
+    if s.half~=1 then y = y + h end
   end
   for i = #specs + 1, #rows do rows[i]:Hide() end
   -- The route's scrollbar: a hairline track down the card's right edge, the thumb where the window is.
@@ -859,6 +883,44 @@ local lastOrigin, lastRefresh, lastGuide
 local perf = {runs=0, last=0, max=0, total=0, targets=0, travel=0}
 local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.After(0, resume) end, 4)
 
+-- Party-only controls should never run the route search or read the quest log again.
+local function insertPartyRows(specs,quests,plan)
+  local partyRows=QT.PartyRows(quests,plan)
+  if not partyRows then return end
+  local at=math.min(2,#specs+1)
+  while specs[at] and (specs[at].style=="routeStop" or specs[at].style=="routeMore") do at=at+1 end
+  specs.partyStart,specs.partyCount=at,#partyRows
+  if specs.fightIndex and specs.fightIndex>=at then specs.fightIndex=specs.fightIndex+#partyRows end
+  for i=#partyRows,1,-1 do table.insert(specs,at,partyRows[i]) end
+end
+
+function QT.RefreshPartyRows()
+  local specs=QT.lastSpecs
+  if not frame:IsShown() or not specs then return end
+  local at,count=specs.partyStart,specs.partyCount
+  if at then
+    if specs.fightIndex and specs.fightIndex>=at+count then specs.fightIndex=specs.fightIndex-count end
+    for i=1,count do table.remove(specs,at) end
+    specs.partyStart,specs.partyCount=nil,nil
+  end
+  insertPartyRows(specs,QT.lastQuests,QT.activePlan)
+  layout(specs)
+end
+
+-- Preview only replaces the party section. The Next card, route, quest rows and
+-- tracking continue to be owned by the regular panel.
+function QT.ShowPartyDemo()
+  frame:Show()
+  scroll:SetVerticalScroll(0)
+  if QT.lastSpecs then QT.RefreshPartyRows() else QT.Render() end
+end
+function QT.StopPartyDemo()
+  if not QT.partyDemo then return end
+  QT.partyDemo=nil
+  QT.RefreshPartyRows()
+  if QuestTriageDB.shown==false then frame:Hide() end
+end
+
 function QT.Render()
   planner.cancel()
   local started = debugprofilestop()
@@ -938,6 +1000,7 @@ function QT.Render()
     end
   end
   QT.lastQuests = quests
+  if QuestTriageCharDB.sharePlan then QT.PartyLogChanged() end
   if not frame:IsShown() then record(); return end
   lastOrigin, lastRefresh = QT.PlayerLocation(), GetTime()
   local power = QT.ReadPower(player.level)
@@ -1014,6 +1077,7 @@ function QT.Render()
     elseif not powerMode and guide == "incompatible" and not QuestTriageDB.opts.compact then
       table.insert(specs, { style = "note", text = L["This Questie version isn't supported: no quests to pick up."] })
     end
+    insertPartyRows(specs,quests,plan)
     QT.lastSpecs = specs
     layout(specs)
     record(waited)
@@ -1200,6 +1264,7 @@ end
 -- replan after 100 yards. A slower refresh keeps timers, cooldowns and party data current.
 local pending = false
 local function panelTick()
+  QT.RetryPartyHello()
   if pending or planner.active then return end
   QT.CheckArrival()
   local age = GetTime() - lastRefresh
@@ -1217,6 +1282,7 @@ end
 
 local ticker
 function QT.SetShown(shown)
+  QT.partyDemo=nil
   QuestTriageDB.shown = shown
   if ticker then ticker:Cancel(); ticker = nil end
   if shown then
@@ -1295,6 +1361,27 @@ local function registerOptions()
   gearTips:SetValueChangedCallback(function() QT.Render() end)
   Settings.CreateCheckbox(category, gearTips, L["Suggest equipping upgrades that are already in your bags."])
 
+  local party = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_PARTY", "sharePlan", QuestTriageCharDB, Settings.VarType.Boolean,
+    L["Plan with your party"], false)
+  party:SetValueChangedCallback(function(_, value) QT.SetPartySharing(value) end)
+  Settings.CreateCheckbox(category, party, L["Plan together? Shares your active quest IDs, objective counts and affordable flight routes with the party. Change this anytime in Options."])
+
+  local shareHearth=Settings.RegisterAddOnSetting(category,"QUESTTRIAGE_PARTY_HEARTH","shareHearth",QuestTriageCharDB,Settings.VarType.Boolean,
+    L["Coordinate hearthstones"],false)
+  shareHearth:SetValueChangedCallback(function() QT.RequestPartyRefresh() end)
+  Settings.CreateCheckbox(category,shareHearth,L["Share your inn and hearthstone cooldown with the party while planning together."])
+
+  local mode=Settings.RegisterAddOnSetting(category,"QUESTTRIAGE_PARTY_MODE","partyMode",QuestTriageCharDB,Settings.VarType.String,
+    L["Party mode"],"together")
+  mode:SetValueChangedCallback(function() QT.Render() end)
+  Settings.CreateDropdown(category,mode,function()
+    local c=Settings.CreateControlTextContainer()
+    c:Add("together",L["Level together"],L["Prefer nearby shared work."])
+    c:Add("leader",L["Follow leader"],L["Follow the leader when eligible."])
+    c:Add("independent",L["Independent"],L["Show progress without changing your route."])
+    return c:GetData()
+  end,L["Power Leveling"])
+
   local openMap = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_OPENMAP", "openMap", opts, Settings.VarType.Boolean,
     L["Open the map when pinning"], DEFAULTS.openMap)
   Settings.CreateCheckbox(category, openMap, L["Clicking a step opens the world map at its pin. Off: the pin is set quietly (map, minimap and navigation arrow)."])
@@ -1334,7 +1421,31 @@ local function requestRender()
   C_Timer.After(0.5, function() pending = false; QT.Render() end)
 end
 
--- Talking to a quest giver: the quests they really offer you right now (gossip or quest greeting window).
+-- Keep opt-in progress alive without requiring a visible panel.
+local partyTicker
+local function partyTimer()
+  local run=QT.PartyTimerNeeded()
+  if run and not partyTicker and C_Timer.NewTicker then
+    partyTicker=C_Timer.NewTicker(1,function()
+      QT.PartyTick()
+      if not QT.PartyTimerNeeded() then partyTimer() end
+    end)
+  elseif not run and partyTicker then
+    partyTicker:Cancel()
+    partyTicker=nil
+  end
+end
+local partyDirty
+function QT.RequestPartyRefresh()
+  partyTimer()
+  if partyDirty or not frame:IsShown() then return end
+  partyDirty=true
+  C_Timer.After(1,function()
+    partyDirty=nil
+    if frame:IsShown() and not planner.active and not pending and not InCombatLockdown() then QT.Render() end
+  end)
+end
+
 local function noteOffered(event)
   local guid = UnitGUID("npc")
   if not guid or (issecretvalue and issecretvalue(guid)) then return end
@@ -1369,6 +1480,9 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     QuestTriageDB.opts = QuestTriageDB.opts or {}
     QT.InitializeOptions(QuestTriageDB.opts,DEFAULTS)
     QuestTriageCharDB = QuestTriageCharDB or {}
+    if QuestTriageCharDB.sharePlan and QuestTriageCharDB.partyConsent~=2 then
+      QuestTriageCharDB.sharePlan,QuestTriageCharDB.partyAsked=false,nil
+    end
     QuestTriageCharDB.travel = QuestTriageCharDB.travel or { known={}, routes={}, times={} }
     QT.TrackTaxi()
     C_ChatInfo.RegisterAddonMessagePrefix("QTLevel1")
@@ -1394,12 +1508,20 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
   local history = QuestTriageCharDB.history
   if event == "CHAT_MSG_ADDON" then
     QT.ReceivePartyPlan(arg1,arg2,arg3,arg4)
+    if not partyTicker and not issecretvalue(arg1) and arg1=="QTLevel1" then partyTimer() end
   elseif event == "TAXIMAP_OPENED" then
     QT.NoteTaxiMap()
     requestRender()
   elseif event == "PLAYER_ENTERING_WORLD" then
     if QuestTriageDB.shown ~= false then QT.SetShown(true) else requestRender() end
     setFaded(InCombatLockdown())
+    QT.AnnounceParty()
+    partyTimer()
+  elseif event == "GROUP_ROSTER_UPDATE" then
+    if IsInGroup() then QT.StopPartyDemo() end
+    QT.PartyRosterChanged()
+    partyTimer()
+    requestRender()
   elseif event == "PLAYER_XP_UPDATE" then
     QT.UpdatePace(pace, UnitLevel("player"), UnitXP("player"), UnitXPMax("player"), time())
     requestRender()
@@ -1427,10 +1549,12 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
       layout(rows)
     end
   elseif event == "PLAYER_REGEN_DISABLED" then
+    QT.StopPartyDemo()
     planner.cancel()
     if QT.lastSpecs and QT.UpdateFightRow(QT.lastSpecs, nil) then layout(QT.lastSpecs) end
     setFaded(true)
   elseif event == "PLAYER_REGEN_ENABLED" then
+    QT.RetryPartyHello()
     setFaded(false)
     requestRender()
   elseif event == "QUEST_ACCEPTED" then
@@ -1487,8 +1611,16 @@ function QuestTriage_OnAddonCompartmentClick(_, button)
   if button == "RightButton" then QT.OpenOptions() else QT.Toggle() end
 end
 
-SLASH_QUESTTRIAGE1 = "/qt"
-SLASH_QUESTTRIAGE2 = "/questtriage"
+SLASH_QUESTTRIAGE1 = "/questtriage"
+local shortAvailable=true
+for command in pairs(SlashCmdList) do
+  local i=1
+  while _G["SLASH_"..command..i] do
+    if _G["SLASH_"..command..i]=="/qt" then shortAvailable=false; break end
+    i=i+1
+  end
+end
+if shortAvailable then SLASH_QUESTTRIAGE2="/qt" end
 SlashCmdList.QUESTTRIAGE = function(msg)
   msg = string.lower(msg or "")
   if msg == "power" then
@@ -1505,9 +1637,10 @@ SlashCmdList.QUESTTRIAGE = function(msg)
       QT.ShowCopyWindow(L["Power Leveling"], QT.PreviewBand(level))
     end
   elseif msg == "party on" or msg == "party off" then
-    QuestTriageCharDB.sharePlan = msg == "party on"
-    QT.ResetPartyPlan()
+    QT.SetPartySharing(msg == "party on")
     print("|cffffd100Quest Triage:|r " .. (QuestTriageCharDB.sharePlan and L["Party route sharing enabled."] or L["Party route sharing disabled."]))
+  elseif msg:match("^party") then
+    QT.PartyCommand(msg)
   elseif msg == "reset" then
     QuestTriageDB.pos = nil
     defaultPos()
