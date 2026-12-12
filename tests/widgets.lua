@@ -23,10 +23,16 @@ local function widget()
     SetHeight=function(self,h) self.height=h end,
     GetFont=function() return "test",12 end, GetFrameLevel=function() return 1 end,
     GetHeight=function() return 800 end, GetStringHeight=function() return 12 end,
-    CreateTexture=widget,CreateFontString=widget,CreateMaskTexture=widget,
+    CreateTexture=widget,CreateMaskTexture=widget,
+    CreateFontString=function()
+      local font=widget()
+      table.insert(env.labels,font)
+      return font
+    end,
   },{__index=function() return noop end})
 end
 env.UIParent=widget()
+env.labels={}
 env.buttons={}
 env.frames={}
 env.CreateFrame=function(kind,name)

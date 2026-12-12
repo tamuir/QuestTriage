@@ -291,12 +291,15 @@ do
   ns.lastSpecs[4].folded=false
   ns.RefreshPartyRows()
   assert(header.mark:IsShown() and not header.plus:IsShown())
+  ns.lastSpecs[1].objectiveProgress=0.6
+  ns.RefreshPartyRows()
+  assert(hero.bar:IsShown() and hero.bar.width==hero.width-2 and hero.bar.height==3)
   local height=hero.height
   ns.lastSpecs={{style="hero",text="Travel",sub="Follow the road"}}
   for i=2,5 do ns.lastSpecs[i]={style="item",text="Other"} end
   ns.RefreshPartyRows()
   assert(not header.mark:IsShown() and not header.plus:IsShown())
-  assert(hero==button("Travel") and not hero.caption:IsShown() and hero.height<height)
+  assert(hero==button("Travel") and not hero.bar:IsShown() and not hero.caption:IsShown() and hero.height<height)
   for _,r in ipairs({stop,nextStop,header,member}) do
     assert(not r.bg:IsShown() and not r.accent:IsShown() and not r.bar:IsShown())
     same(r.text.ink,ns.PANEL_INK.main)
@@ -347,4 +350,21 @@ do
   assert(#root.keys==15 and not pages.Panel and not pages.Party)
   assert(root.headers[#root.headers]=="Party planning for this character")
   assert(entries.partyMode.db==env.QuestTriageCharDB and entries.stat.db==env.QuestTriageDB.opts)
+end
+
+-- The trip ETA is a fallback when another compact stat is selected.
+do
+  env.QuestTriageDB.opts.hearthTips=false
+  ns.BuildPowerPlan=function() return {gap=500,targetLevel=13,seconds=240,xp=500,jobs={},steps={}} end
+  ns.BuildRows=function() return {{style="hero",text="Walk",planned=true}} end
+  ns.LevelPace=function() return 1700,nil,12 end
+  ns.QuestForecast=function() return "Two quests",true end
+  env.QuestTriageDB.opts.compact=true
+  for _,case in ipairs({{"speed","1,700 XP/hr"},{"quests","Two quests"},{"eta","Level 13 in ~4 min"}}) do
+    env.QuestTriageDB.opts.stat=case[1]
+    ns.Render(); drain()
+    local found
+    for _,font in ipairs(env.labels) do if font.label==case[2] then found=true end end
+    assert(found,"lost selected stat "..case[1])
+  end
 end

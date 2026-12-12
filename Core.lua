@@ -993,10 +993,44 @@ end
 -- { style = "hero"|"alert"|"note"|"header"|"zone"|"item"|"more", icon, text, sub, right, progress, kind, data, loc, tip, pin, questID }
 -- kind: "quest" (data = questID), "goto", "equip" (data = item link), "toggle" (data = section id), nil = not clickable.
 -- Nothing is listed twice: the Next step's quest or giver is left out of the lists below.
+-- Follow only the active quest. A combined area card, timer, blocker or
+-- slow-spawn warning must keep its own directions. Never assign the nearest
+-- spawn's name to an arbitrary objective in a multi-objective quest.
+local function compactObjective(row,buckets)
+  if row.icon~="objective" or not row.questID or row.key~="do:"..row.questID then return end
+  local quest
+  for _,entry in ipairs(buckets.now) do
+    if entry.quest.questID==row.questID then quest=entry.quest; break end
+  end
+  if not quest or quest.slow or quest.timeLeft or quest.isComplete or (quest.blockers and quest.blockers[1]) then return end
+  local done,total,open,last=0,0,0,nil
+  for _,o in ipairs(quest.objectives or {}) do
+    local have,need=o.have or 0,o.need
+    if not need or need<=0 then return end
+    total=total+need
+    done=done+math.min(have,need)
+    if have<need then open,last=open+1,o end
+  end
+  if not last or not quest.inArea and done==0 then return end
+  row.objectiveProgress=done/total
+  if not quest.inArea then return end
+  if row.planned and #quest.objectives>1 then
+    for _,line in ipairs(objectiveLines(quest)) do row.tip[#row.tip+1]=line end
+  end
+  if open==1 then
+    if #quest.objectives==1 and row.tripSummary then return end
+    local count=(last.have or 0).."/"..last.need
+    if not last.text or last.text=="" then return count end
+    if last.text:find("%d+%s*/%s*%d+") then return last.text end
+    return last.text.." · "..count
+  end
+  return L["%d objectives left"]:format(open).." · "..done.."/"..total
+end
+
 -- Keep the destination visible when there is no route below the card.
 local function captionDestination(row)
   local name=row.loc and row.loc.name
-  if row.caption and name and name~=row.headline and not (row.tripSummary and row.tripSummary:find(name,1,true)) then
+  if row.caption and name and name~=row.headline and not (row.sub and row.sub:find(name,1,true)) then
     row.caption=row.caption.."  ·  "..name
   end
 end
@@ -1055,10 +1089,10 @@ function QT.BuildRows(buckets, player, power, opts, groups)
   if opts.compact then
     local row = rows[1]
     row.tip = row.tip or {}
-    local short = nextStep.tripSummary or nextStep.stepDetail or nextStep.sub or QT.Where(nextStep.loc, player)
+    local short = compactObjective(row,buckets) or nextStep.tripSummary or nextStep.stepDetail or nextStep.sub or QT.Where(nextStep.loc, player)
     if row.sub and row.sub~=short then table.insert(row.tip, 1, row.sub) end
-    captionDestination(row)
     row.sub = short
+    captionDestination(row)
     row.checklist = nil
     return rows
   end

@@ -230,6 +230,23 @@ assert(ar[1].text == "Do Raptor Thieves here" and ar[1].here, "inside the area w
 assert(ar[1].sub:find("^You're in the area") and ar[1].sub:find("nearest <1 min"), ar[1].sub)
 assert(ar[1].checklist and ar[1].checklist[1] == "- 5/12 Raptor Head", "objectives show as a checklist on the card")
 assert(not has(ar, "^%[12%] Raptor Thieves"), "not listed twice")
+-- Compact progress follows the active task and hands the space back when leaving.
+do
+  local function card(buckets)
+    return QT.BuildRows(buckets,player,{}, {style="single",compact=true})[1]
+  end
+  assert(card(area).sub=="5/12 Raptor Head" and card(area).objectiveProgress==5/12)
+  local hunt=q{title="Supplies",level=12,questID=600,loc=at(50,0),inArea=true,
+    objectives={{text="Pelts",have=2,need=4},{text="Tusks",have=1,need=2}}}
+  local b=QT.Triage({hunt},player)
+  assert(card(b).sub=="2 objectives left · 3/6" and card(b).objectiveProgress==0.5)
+  hunt.objectives[1].have=4
+  assert(card(b).sub=="Tusks · 1/2" and card(b).objectiveProgress==5/6)
+  hunt.inArea=false
+  assert(card(b).sub==QT.Short(hunt.loc) and card(b).objectiveProgress==5/6)
+  hunt.objectives[2].have=2
+  assert(not card(b).objectiveProgress)
+end
 -- Two areas overlapping: one step for both, both left out of the list.
 local two2 = QT.Triage({
   q{ title = "Raptor Thieves", level = 12, questID = 1, loc = at(300, 0), inArea = true,
@@ -238,6 +255,7 @@ local two2 = QT.Triage({
     objectives = { { text = "0/7 Prowler Claws", have = 0, need = 7 } } },
   q{ title = "Elsewhere", level = 12, questID = 4, loc = at(900, 0) },
 }, player)
+assert(not QT.BuildRows(two2,player,{}, {style="batch",compact=true})[1].objectiveProgress)
 local tr = QT.BuildRows(two2, player, {}, { style = "batch" })
 assert(tr[1].text == "Do 2 quests here" and tr[1].key == "area:1,3", tr[1].text)
 assert(tr[1].sub:find("Raptor Thieves %(5/12 Raptor Head%)") and tr[1].sub:find("Prowlers %(0/7 Prowler Claws%)"), tr[1].sub)

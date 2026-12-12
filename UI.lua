@@ -592,7 +592,7 @@ local function measureRow(r,s,width,narrow)
       r.list:SetWidth(textWidth)
       h=h+r.list:GetStringHeight()+4
     end
-    h=math.max(h+10,s.showRange and 56 or 44)
+    h=math.max(h+10,s.showRange and 56 or 44) + (s.objectiveProgress and 4 or 0)
   end
   r.rowHeight=h
   return h
@@ -781,7 +781,14 @@ local function layout(specs)
     r.right:SetTextColor(unpack(INK[tone]))
     r.right:SetPoint("RIGHT", (route or s.style=="crew" or s.style=="party" or isHeader) and -8 or -4, 0)
     if s.right then r.right:SetText(s.right); r.right:Show() else r.right:Hide() end
-    if s.progress then
+    if s.objectiveProgress then
+      r.bar:ClearAllPoints()
+      r.bar:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",2,0)
+      r.bar:SetSize(rowWidth-2,3)
+      r.bar:SetStatusBarColor(unpack(GOLD))
+      r.bar:SetValue(s.objectiveProgress)
+      r.bar:Show()
+    elseif s.progress then
       r.bar:ClearAllPoints()
       if s.right then r.bar:SetPoint("RIGHT", r.right, "LEFT", -6, 0) else r.bar:SetPoint("RIGHT", -2, 0) end
       r.bar:SetStatusBarColor(unpack(s.style=="crew" and INK.mint or GOLD))
@@ -1223,10 +1230,12 @@ function QT.Render()
       sub:SetText(L["Level %d"]:format(player.level) .. (pct and string.format(" · %d%%", pct) or "")
         .. (power.nextSpells and (" · " .. L["spells at %d"]:format(power.nextSpells)) or ""))
       title:SetShown(not QuestTriageDB.opts.compact)
+      local preferred
       sub:ClearAllPoints()
       if QuestTriageDB.opts.compact then
         local stat = QuestTriageDB.opts.stat
-        local display = ready and forecast or (stat == "quests" and forecast) or (stat == "speed" and speed) or arrival
+        preferred = (stat == "quests" and forecast) or (stat == "speed" and speed)
+        local display = preferred or (ready and forecast) or arrival
         sub:SetPoint("LEFT", frame, "TOPLEFT", 11, -14)
         sub:SetText(canLevel and display or (L["Level %d"]:format(player.level) .. (pct and (" · " .. pct .. "%") or "")))
       else
@@ -1240,7 +1249,7 @@ function QT.Render()
           committed = QuestTriageCharDB.committed, death = death, hearth = hearth, flight = flight, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
           compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
         pickups and QT.PickupGroups(pickups, player, hidden, powerMode and lastOrigin and lastOrigin.inst))
-      if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
+      if QuestTriageDB.opts.compact and not preferred and specs[1] and specs[1].planned and plan.gap then
         sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
       end
       -- Remember the Next step so it stays Next until done (survives death and /reload).
