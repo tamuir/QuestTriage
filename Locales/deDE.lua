@@ -439,3 +439,5 @@ L["Next page"] = "Nächste Seite"
 L["Back"] = "Zurück"
 
 L["Preview · %s"] = "Vorschau · %s"
+
+L["%d remaining"] = "Noch %d"

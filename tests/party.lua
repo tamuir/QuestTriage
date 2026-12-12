@@ -473,6 +473,10 @@ do
   b:report(101,2); g:flush()
   local p,rows=plan(true)
   assert(p.steps[1].key=="wait:101" and p.partyHint=="Then · Fly to town")
+  a.qt.PartyClick(rows[1].data)
+  local _,compact=plan(true)
+  assert(compact[1].right=="1/2 ready" and compact[2].data.op=="skip")
+  assert(table.concat(compact[1].tip," "):find("2 remaining"))
   assert(rows[2].data.op=="skip")
   a.db.partyMode="independent"
   assert(not plan(true).partyHint and plan(true).steps[1].travel)
@@ -484,6 +488,7 @@ do
   b:report(101,0); g:flush()
   p,rows=plan(true)
   assert(p.steps[1].travel and p.partyHint=="Everyone is ready." and #rows==1)
+  assert(rows[1].right=="2/2 ready")
   assert(plan(false).partyHint:find("1 left"))
   g.now=g.now+31
   assert(not plan(false).partyHint)

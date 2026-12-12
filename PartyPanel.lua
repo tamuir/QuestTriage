@@ -144,6 +144,31 @@ local function summary(members)
   return L["%d/%d synced"]:format(active+1,#members+1),active
 end
 
+-- A collapsed header shows readiness only if every member has a current
+-- report for this quest. Otherwise keep the sync count and explain the gaps.
+local function readiness(header,title,id,me,members)
+  local tip=header.tip
+  local complete,ready=true,me.ready and 1 or 0
+  local function add(name,p,status)
+    if p then
+      if p.ready then status=L["Ready"]
+      elseif p.need and p.need>0 then status=table.concat(p.counts,"  ·  ")
+      else status=L["%d remaining"]:format(p.left) end
+    end
+    tip[#tip+1]=name.." · "..status
+  end
+  tip[#tip+1]=title
+  add(L["You"],me)
+  for _,m in ipairs(members) do
+    local p=m.active and QT.PeerProgress(m,id)
+    local status=not m.online and L["Offline"] or m.stale and L["Stale"] or m.log and L["Not listed"] or L["Unknown"]
+    if not p then complete=false
+    elseif p.ready then ready=ready+1 end
+    add(m.name,p,status)
+  end
+  if complete then header.right=L["%d/%d ready"]:format(ready,#members+1) end
+end
+
 -- A live preview advances only on real quest changes or the local +1 button.
 -- Track numeric counts, never retain mutable quest records or create real peers.
 local function liveProgress(me,offset)
@@ -206,10 +231,13 @@ local function liveRows(d,quests,plan)
       local offset=i%2==0 and 1 or -math.ceil(i/2)
       local progress=liveProgress(q.me,offset+d.credit)
       if progress.ready then ready=ready+1 end
-      peers[i]={active=true,name=names[i],near=true,log={[q.id]=progress}}
+      peers[i]={active=true,online=true,name=names[i],near=true,log={[q.id]=progress}}
     end
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
-    if previewFolded(d) then return rows end
+    if previewFolded(d) then
+      readiness(rows[1],q.title,q.id,q.me,peers)
+      return rows
+    end
     if #list>1 then
       action(rows,"›  "..q.title,"cycle",nil,{L["Click to inspect another quest."]})
     else rows[#rows+1]={style="zone",text=q.title} end
@@ -335,7 +363,16 @@ function QT.PartyRows(quests,plan)
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right="header",label
     if waiting then action(rows,L["Continue anyway"],"skip",focus) end
-    if closed then return rows end
+    if closed then
+      local id=(waiting and focus) or selected or focus
+      for _,q in ipairs(quests or {}) do
+        if id and q.questID==id then
+          readiness(rows[1],q.title,id,QT.PartyProgress(q),members)
+          break
+        end
+      end
+      return rows
+    end
     if active==0 then
       action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
       return rows
