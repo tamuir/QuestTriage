@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-12
+
+- Reduced [frame freezes near level-up](https://github.com/tamuir/QuestTriage/issues/2) with large quest logs. Power Leveling reuses travel calculations and spreads longer searches across frames. Changing targets updates the fight warning without recalculating your route.
+- Grey quests in your log can still compete if they pay at least 1% of a level. The planner also gives less weight to sticking with a long trip when a faster option appears.
+- Pickup cards show the distance to the giver, quest count, total XP and estimated trip time. When the trip earns at least 10% more XP per minute than the best closer quest in your log, the card shows the difference. Hover for both rates.
+- A clickable reminder appears within 250 yards of a flight master whose connections you haven't confirmed, even if your current route doesn't need a flight.
+- World map markers are smaller and fade as your cursor approaches. Hold Alt to see and click through Quest Triage markers. Minimap markers keep their original size.
+- `/qt debug` now shows planner timings, objective progress and XP per minute for the selected trip and individual quests.
+
 ## [0.6.3] - 2026-11-27
 
 - The "Gear suggestions" setting is now "Equip suggestions" and only stops suggestions to equip items already in your bags. Quests whose reward is an upgrade, and the best-reward hint in chat, show again.
