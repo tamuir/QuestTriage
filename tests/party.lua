@@ -1140,4 +1140,49 @@ for _,compact in ipairs({false,true}) do
   qt.StopPartyDemo()
   assert(g.sent==0 and not p.db.sharePlan)
 end
+-- A trip can finish several quests at one NPC. Do not fly away while
+-- someone nearby still needs help on a later hand-in at that same stop.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=a.qt
+  local function loc(name)
+    return {uiMapId=100,x=40,y=50,name=name}
+  end
+  local function quest(id,amount)
+    return {questID=id,title="Quest "..id,isComplete=amount==6,
+      objectives={{have=amount,need=6,text="Supplies: "..amount.."/6"}}}
+  end
+  local log={quest(110,6),quest(220,6)}
+  b.qt.lastQuests={quest(110,6),quest(220,4)}
+  b.qt.PartyTick(); g:flush()
+  local function plan(other)
+    local p={jobs={{id=110},{id=220}},steps={
+      {travel=true,text="Fly to camp"},
+      {icon="turnin",questID=110,text="Return first",loc=loc("Guide")},
+      {icon="turnin",questID=220,text="Return second",loc=loc(other or "Guide")}}}
+    qt.UpdatePartyPlan(p,log,qt.ReadTravel(at(0)))
+    return p
+  end
+  local p=plan()
+  assert(p.steps[1].key=="wait:220","second shared hand-in did not hold travel")
+  assert(p.steps[1].reason:find("Supplies") and p.partyHint=="Then · Fly to camp")
+  assert(p.steps[2].travel and p.steps[3].questID==110 and p.steps[4].questID==220)
+  g:flush()
+  assert(b.qt.PartyFocus()==220)
+  assert(plan("Other").steps[1].travel,"held an unrelated later stop")
+  b.far=true
+  local distant=plan()
+  assert(distant.steps[1].travel and not distant.partyHint,"claimed everyone was ready")
+  b.far=false
+  a.db.partyMode="independent"
+  assert(plan().steps[1].travel)
+  a.db.partyMode="together"
+  local rows=qt.PartyRows(log,plan())
+  assert(rows[2].data.op=="skip")
+  qt.Render=noop
+  qt.PartyClick(rows[2].data)
+  assert(plan().steps[1].travel,"continue anyway did not skip the shared stop")
+end
 print("Party simulation passed (2-5 players)")

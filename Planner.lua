@@ -223,7 +223,7 @@ local function assess(jobs, origin, travel, keep, previous, together)
     groupXP=extra>0 and reward+extra or nil, groupSeconds=extra>0 and secs+delay or nil }
 end
 
-local function sameStop(a,b)
+function QT.SameRouteStop(a,b)
   if not (a and b) then return false end
   if a == b then return true end
   return a.uiMapId and a.uiMapId == b.uiMapId and a.name and a.name == b.name
@@ -236,7 +236,7 @@ local function localWork(steps,hub,origin)
   local pickup=steps[1].icon=="pickup"
   local first=pickup and 2 or 1
   if first>=#steps then return false end
-  if pickup and (not sameStop(steps[1].loc,hub) or QT.LegDistance(origin,steps[1].loc)>12) then return false end
+  if pickup and (not QT.SameRouteStop(steps[1].loc,hub) or QT.LegDistance(origin,steps[1].loc)>12) then return false end
   for i=first,#steps-1 do
     local step=steps[i]
     if step.icon~="objective" or QT.LegDistance(origin,step.loc)>QT.PICKUP_RANGE then return false end
@@ -248,7 +248,7 @@ local function sharedReturn(a,b,origin,search,keep)
   local x,y=a.steps,b.steps
   local last,other=x[#x],y[#y]
   if #x<2 or #y<2 or last.icon~="turnin" or other.icon~="turnin"
-      or not sameStop(last.loc,other.loc) then return end
+      or not QT.SameRouteStop(last.loc,other.loc) then return end
   local slots=(x[1].icon=="pickup" and 1 or 0)+(y[1].icon=="pickup" and 1 or 0)
   if slots>(search.freeSlots or 1) then return end
   if not localWork(x,last.loc,origin) or not localWork(y,last.loc,origin) then return end
@@ -530,7 +530,7 @@ function QT.RouteRows(plan,level)
       reward,remaining=handinReward(job.xp,remaining,target)
       text=text.." · "..reward
     end
-    if not place or not sameStop(lastStop,s.loc) then
+    if not place or not QT.SameRouteStop(lastStop,s.loc) then
       local n = #stops+1
       local boarding = s.travel and stopLabel(s.boarding)
       local label = n..". "..(place or text)..(boarding and (" · "..boarding) or "")

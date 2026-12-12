@@ -411,7 +411,7 @@ function QT.PartyRows(quests,plan)
     action(rows,(closed and "[+] " or "[-] ")..modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right="header",label
-    if waiting then action(rows,L["Continue anyway"],"skip",focus) end
+    if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
     if closed then
       local id=(waiting and focus) or selected or focus
       for _,q in ipairs(quests or {}) do
@@ -422,7 +422,7 @@ function QT.PartyRows(quests,plan)
       end
       return rows
     end
-    if meeting and not page then
+    if meeting and not page and not waiting then
       meetingRow(rows,meeting)
       focus=meeting.id
     end

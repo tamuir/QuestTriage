@@ -562,6 +562,12 @@ function QT.PartyTick()
   end
 end
 
+local function progressFor(quests,id)
+  for _,q in ipairs(quests) do
+    if q.questID==id then return QT.PartyProgress(q),q end
+  end
+end
+
 function QT.UpdatePartyPlan(plan,quests,travel)
   QT.catchUp=nil
   if not sharing() then return end
@@ -569,34 +575,52 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if not (plan and plan.catchingUp and QT.catchUp) then QT.catchTarget=nil end
   local first=plan and plan.steps[1]
   -- A flight or other travel leg may appear before the hand-in.
-  local task=first
+  local task,index=first,1
   if first and first.travel then
-    for _,step in ipairs(plan.steps) do
-      if not step.travel then task=step; break end
+    for i,step in ipairs(plan.steps) do
+      if not step.travel then task,index=step,i; break end
     end
   end
   local id=task and task.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
   if not id then QT.RetirePartyPlan(); return end
-  if withdrawPending==id then
-    reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
-  end
-  local me,quest
-  for _,q in ipairs(quests) do
-    if q.questID==id then me,quest=QT.PartyProgress(q),q; break end
-  end
-  local left=me and me.left or -1
+  local me,quest=progressFor(quests,id)
   if skipped~=id then skipped=nil end
   if me and task and skipped~=id and QT.PartyMode()~="independent" then
-    local hint,wait,needs=QT.PartyAdvice(id,me,QT.PartyMembers(),quest)
+    local members=QT.PartyMembers()
+    local hint,wait,needs=QT.PartyAdvice(id,me,members,quest)
+    -- Match the displayed stop exactly. A different NPC, objective or travel
+    -- step ends this check, even if the route contains more hand-ins later.
+    if task.icon=="turnin" and not wait then
+      for i=index+1,#plan.steps do
+        local step=plan.steps[i]
+        if step.icon~="turnin" or not QT.SameRouteStop(task.loc,step.loc) then break end
+        local other,q=progressFor(quests,step.questID)
+        if other and other.ready then
+          local note,help,lines=QT.PartyAdvice(step.questID,other,members,q)
+          if help then
+            id,me,quest=step.questID,other,q
+            hint,wait,needs=note,help,lines
+            break
+          end
+          if not note then hint=nil end
+        else
+          hint=nil
+        end
+      end
+    end
     if wait and task.icon=="turnin" then
       local title=quest.title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
       table.insert(plan.steps,1,{text=L["Help your party · %s"]:format(title),
-        key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs})
+        key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs,skipID=task.questID})
       plan.partyHint=L["Then · %s"]:format(first.text)
     else
       plan.partyHint=hint
     end
   end
+  if withdrawPending==id then
+    reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
+  end
+  local left=me and me.left or -1
   if not next(heard) or GetTime()-lastSent<10 then return end
   lastSent=GetTime()
   reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
