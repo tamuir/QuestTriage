@@ -117,13 +117,14 @@ compactBtn:SetPoint("RIGHT", help, "LEFT", -4, 0)
 compactBtn:SetNormalFontObject("QuestTriageFontHeader")
 compactBtn:SetHighlightFontObject("GameFontHighlight")
 compactBtn:SetText("-")
+local redrawPanel, compactChanged
 local compactSetting -- the "Compact panel" setting (registerOptions): the button goes through it so both agree
 compactBtn:SetScript("OnClick", function()
   if compactSetting then
     compactSetting:SetValue(not QuestTriageDB.opts.compact) -- its callback re-renders
   else
     QuestTriageDB.opts.compact = not QuestTriageDB.opts.compact
-    QT.Render()
+    compactChanged()
   end
 end)
 compactBtn:SetScript("OnEnter", function(self)
@@ -732,6 +733,15 @@ local function layout(specs)
   frame:SetHeight(compact and math.max(90, y + 40) or math.min(y + 50, UIParent:GetHeight() * 0.6))
 end
 
+-- Layout-only changes reuse the last complete snapshot. An in-flight search
+-- can finish normally and will use the current mode when it paints.
+compactChanged = function()
+  routeWindow,routeOffset,hoveredForecast=nil,nil,nil
+  scroll:SetVerticalScroll(0)
+  if not frame:IsShown() then return end
+  if redrawPanel then redrawPanel() else QT.Render() end
+end
+
 -- The wheel over the route moves its window one stop; at either end it scrolls the panel as usual.
 onRouteWheel = function(delta)
   if routeWindow then
@@ -1017,22 +1027,6 @@ function QT.Render()
   lastOrigin, lastRefresh = QT.PlayerLocation(), GetTime()
   local power = QT.ReadPower(player.level)
   local pct = player.xpMax and player.xpMax > 0 and math.floor(player.xp / player.xpMax * 100)
-  compactBtn:SetText(QuestTriageDB.opts.compact and "+" or "-")
-  sub:SetText(L["Level %d"]:format(player.level) .. (pct and string.format(" · %d%%", pct) or "")
-    .. (power.nextSpells and (" · " .. L["spells at %d"]:format(power.nextSpells)) or ""))
-  title:SetShown(not QuestTriageDB.opts.compact)
-  sub:ClearAllPoints()
-  if QuestTriageDB.opts.compact then
-    local stat = QuestTriageDB.opts.stat
-    local display = ready and forecast or (stat == "quests" and forecast) or (stat == "speed" and speed) or arrival
-    sub:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, -11)
-    sub:SetText(canLevel and display or (L["Level %d"]:format(player.level) .. (pct and (" · " .. pct .. "%") or "")))
-  else
-    sub:SetPoint("LEFT", title, "RIGHT", 8, 0)
-  end
-  sub:SetPoint("RIGHT", compactBtn, "LEFT", -4, 0)
-  sub:SetWordWrap(false)
-  sub:SetJustifyH("LEFT")
   local powerMode = QuestTriageDB.opts.style == "power"
   local pickups = QT.ReadPickups(powerMode)
   -- A quest you can start from your bags is shown as "Open <item>", not as a trip to where it drops.
@@ -1071,27 +1065,47 @@ function QT.Render()
       forecast,ready=QT.QuestForecast(buckets,player,false,plan)
       levelStats[1]=forecast
     end
-    local specs = QT.BuildRows(buckets, player, power,
-      { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
-        committed = QuestTriageCharDB.committed, death = death, hearth = hearth, flight = flight, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
-        compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
-      pickups and QT.PickupGroups(pickups, player, hidden))
-    if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
-      sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
+    local function paint(layoutOnly)
+      compactBtn:SetText(QuestTriageDB.opts.compact and "+" or "-")
+      sub:SetText(L["Level %d"]:format(player.level) .. (pct and string.format(" · %d%%", pct) or "")
+        .. (power.nextSpells and (" · " .. L["spells at %d"]:format(power.nextSpells)) or ""))
+      title:SetShown(not QuestTriageDB.opts.compact)
+      sub:ClearAllPoints()
+      if QuestTriageDB.opts.compact then
+        local stat = QuestTriageDB.opts.stat
+        local display = ready and forecast or (stat == "quests" and forecast) or (stat == "speed" and speed) or arrival
+        sub:SetPoint("LEFT", frame, "TOPLEFT", 12, -17)
+        sub:SetText(canLevel and display or (L["Level %d"]:format(player.level) .. (pct and (" · " .. pct .. "%") or "")))
+      else
+        sub:SetPoint("LEFT", title, "RIGHT", 8, 0)
+      end
+      sub:SetPoint("RIGHT", compactBtn, "LEFT", -4, 0)
+      sub:SetWordWrap(false)
+      sub:SetJustifyH("LEFT")
+      local specs = QT.BuildRows(buckets, player, power,
+        { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
+          committed = QuestTriageCharDB.committed, death = death, hearth = hearth, flight = flight, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
+          compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
+        pickups and QT.PickupGroups(pickups, player, hidden))
+      if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
+        sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
+      end
+      -- Remember the Next step so it stays Next until done (survives death and /reload).
+      if not layoutOnly and specs[1] and specs[1].key then QuestTriageCharDB.committed = specs[1].key end
+      -- Nothing while Questie is still starting up at login.
+      local guide = QT.GuideState()
+      lastGuide = guide
+      if not powerMode and guide == "missing" and not QuestTriageDB.opts.compact then
+        table.insert(specs, { style = "note", text = L["Quests to pick up need Questie (installed and enabled)."] })
+      elseif not powerMode and guide == "incompatible" and not QuestTriageDB.opts.compact then
+        table.insert(specs, { style = "note", text = L["This Questie version isn't supported: no quests to pick up."] })
+      end
+      insertPartyRows(specs,quests,plan)
+      QT.lastSpecs = specs
+      layout(specs)
     end
-    -- Remember the Next step so it stays Next until done (survives death and /reload).
-    if specs[1] and specs[1].key then QuestTriageCharDB.committed = specs[1].key end
-    -- Nothing while Questie is still starting up at login.
-    local guide = QT.GuideState()
-    lastGuide = guide
-    if not powerMode and guide == "missing" and not QuestTriageDB.opts.compact then
-      table.insert(specs, { style = "note", text = L["Quests to pick up need Questie (installed and enabled)."] })
-    elseif not powerMode and guide == "incompatible" and not QuestTriageDB.opts.compact then
-      table.insert(specs, { style = "note", text = L["This Questie version isn't supported: no quests to pick up."] })
-    end
-    insertPartyRows(specs,quests,plan)
-    QT.lastSpecs = specs
-    layout(specs)
+    redrawPanel=function() paint(true) end
+    paint(false)
     record(waited)
   end
 
@@ -1305,6 +1319,7 @@ function QT.SetShown(shown)
     ticker = C_Timer.NewTicker(2, panelTick)
   else
     planner.cancel()
+    redrawPanel=nil
     frame:Hide()
   end
 end
@@ -1342,7 +1357,7 @@ local function registerOptions()
 
   compactSetting = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_COMPACT", "compact", opts, Settings.VarType.Boolean,
     L["Compact panel"], DEFAULTS.compact)
-  compactSetting:SetValueChangedCallback(function() QT.Render() end)
+  compactSetting:SetValueChangedCallback(compactChanged)
   local stat = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_STAT", "stat", opts, Settings.VarType.String,
     L["Compact leveling stat"], DEFAULTS.stat)
   stat:SetValueChangedCallback(function() QT.Render() end)

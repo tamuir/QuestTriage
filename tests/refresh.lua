@@ -97,3 +97,27 @@ env.QuestTriageDB.opts.compact=true
 ns.Render()
 drain()
 assert(ns.lastSpecs[2].text=="Group" and ns.lastSpecs[3].text=="Friend")
+
+-- Exercise the actual +/- button, including a change during a yielded plan.
+local toggle
+for _,button in ipairs(env.buttons) do if button.label=="+" then toggle=button end end
+assert(toggle,"no compact button")
+local panel,scroll=env.QuestTriageFrame,env.QuestTriageScroll
+local start=runs
+for i=1,6 do
+  local compact=i%2==0
+  scroll:SetVerticalScroll(130)
+  toggle:OnClick()
+  assert(scroll:GetVerticalScroll()==0,"toggle retained scroll offset")
+  assert(panel.width==(compact and 300 or 340),"header and panel switched separately")
+  assert(toggle.label==(compact and "+" or "-"))
+  assert((not ns.lastSpecs.fightIndex)==compact)
+  assert(ns.lastSpecs[2].text=="Group")
+  assert(runs==start and #queue==0,"layout change launched another route search")
+end
+ns.Render()
+assert(#queue==1)
+toggle:OnClick()
+assert(panel.width==340 and ns.lastSpecs.fightIndex)
+drain()
+assert(runs==start+1 and panel.width==340 and ns.lastSpecs.fightIndex)

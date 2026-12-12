@@ -7,14 +7,21 @@ local function widget()
     SetScript=function(self,event,fn) self[event]=fn end,
     Show=function(self) self.shown=true end, Hide=function(self) self.shown=false end,
     SetShown=function(self,v) self.shown=v end, IsShown=function(self) return self.shown==true end,
+    SetVerticalScroll=function(self,y) self.offset=y end,
+    GetVerticalScroll=function(self) return rawget(self,"offset") or 0 end,
+    SetText=function(self,text) self.label=text end,
+    SetWidth=function(self,w) self.width=w end,
+    SetHeight=function(self,h) self.height=h end,
     GetFont=function() return "test",12 end, GetFrameLevel=function() return 1 end,
     GetHeight=function() return 800 end, GetStringHeight=function() return 12 end,
     CreateTexture=widget,CreateFontString=widget,CreateMaskTexture=widget,
   },{__index=function() return noop end})
 end
 env.UIParent=widget()
-env.CreateFrame=function(_,name)
+env.buttons={}
+env.CreateFrame=function(kind,name)
   local w=widget()
+  if kind=="Button" then table.insert(env.buttons,w) end
   w.ScrollBar=widget()
   if name then env[name]=w end
   return w
