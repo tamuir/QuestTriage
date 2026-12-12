@@ -952,6 +952,9 @@ function QT.PowerAction(plan, player)
       table.insert(tip,L["Ready hand-ins alone: ~%d min"]:format(math.ceil(plan.readySeconds/60)))
     end
   end
+  if first.partyNeeds then
+    for i=2,#first.partyNeeds do tip[#tip+1]=first.partyNeeds[i] end
+  end
   for i=1,math.min(3,#plan.steps) do table.insert(tip, i..". "..plan.steps[i].text) end
   if first.loc then
     local destination=stopLabel(first.boarding or (not first.travel and first.loc))

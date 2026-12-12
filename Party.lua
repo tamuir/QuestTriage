@@ -425,9 +425,63 @@ function QT.MeetingPoint(quests,members)
   return {id=focus,spot=spot,title=mine.title or catalog.title,ready=ready}
 end
 
+-- Match numeric reports to this client's quest text only when every
+-- objective agrees. Without a full match keep the ordinary player totals.
+local function objectiveLabel(o)
+  local text=o.text
+  if issecretvalue(text) or type(text)~="string" then return end
+  -- The client can put counts before or after the localized description.
+  text=text:gsub("^%s*%d+%s*/%s*%d+%s*[:%-]?%s*","")
+           :gsub("%s*[:%-]?%s*%d+%s*/%s*%d+%s*$","")
+  if text:find("%S") then return text end
+end
+
+function QT.PartyNeeds(q,me,members,nearbyOnly)
+  local objectives=q and q.objectives
+  if not objectives or #objectives==0 or #objectives>8 then return end
+  local groups={}
+  local function record(name,p)
+    if not p or p.ready then return true end
+    if not p.counts or #p.counts~=#objectives then return false end
+    local any=false
+    for i,o in ipairs(objectives) do
+      local have,need=p.counts[i]:match("^(%d+)/(%d+)$")
+      if issecretvalue(o.need) or not have or tonumber(need)~=o.need then return false end
+      local left=o.need-tonumber(have)
+      if left>0 then
+        local group=groups[i]
+        if not group then
+          local label=objectiveLabel(o)
+          if not label then return false end
+          group={label=label,index=i}
+          groups[i]=group
+        end
+        group[#group+1]=name.." ("..left..")"
+        any=true
+      end
+    end
+    return any
+  end
+  if not nearbyOnly and not record(L["You"],me) then return end
+  for _,m in ipairs(members) do
+    if m.active and (not nearbyOnly or m.near) then
+      local p=QT.PeerProgress(m,q.questID)
+      if not record(m.name:match("^[^-]+"),p) then return end
+    end
+  end
+  local ordered={}
+  for _,group in pairs(groups) do ordered[#ordered+1]=group end
+  if #ordered==0 then return end
+  table.sort(ordered,function(a,b) return #a>#b or (#a==#b and a.index<b.index) end)
+  for i,group in ipairs(ordered) do
+    ordered[i]=group.label.." · "..table.concat(group,", ")
+  end
+  return ordered
+end
+
 -- Shared by the real planner and the isolated preview. Only confirmed nearby
 -- participants can hold a hand-in. A missing report is never a ready vote.
-function QT.PartyAdvice(id,me,members)
+function QT.PartyAdvice(id,me,members,quest)
   local pending,near,ready={},0,0
   if not id or not me then return end
   for _,m in ipairs(members) do
@@ -443,6 +497,11 @@ function QT.PartyAdvice(id,me,members)
     end
   end
   if me.ready and #pending>0 then
+    local lines=QT.PartyNeeds(quest,me,members,true)
+    if lines then
+      local more=#lines>1 and " · "..L["+%d more"]:format(#lines-1) or ""
+      return L["Remaining · %s"]:format(lines[1])..more,true,lines
+    end
     return L["Remaining · %s"]:format(table.concat(pending,", ")),true
   end
   if #members>0 and ready==#members then
@@ -521,18 +580,18 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if withdrawPending==id then
     reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
   end
-  local me,title
+  local me,quest
   for _,q in ipairs(quests) do
-    if q.questID==id then me,title=QT.PartyProgress(q),q.title; break end
+    if q.questID==id then me,quest=QT.PartyProgress(q),q; break end
   end
   local left=me and me.left or -1
   if skipped~=id then skipped=nil end
   if me and task and skipped~=id and QT.PartyMode()~="independent" then
-    local hint,wait=QT.PartyAdvice(id,me,QT.PartyMembers())
+    local hint,wait,needs=QT.PartyAdvice(id,me,QT.PartyMembers(),quest)
     if wait and task.icon=="turnin" then
-      title=title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
+      local title=quest.title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
       table.insert(plan.steps,1,{text=L["Help your party · %s"]:format(title),
-        key="wait:"..id,work=0,icon="group",questID=id,reason=hint})
+        key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs})
       plan.partyHint=L["Then · %s"]:format(first.text)
     else
       plan.partyHint=hint

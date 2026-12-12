@@ -1021,4 +1021,51 @@ do
   a:report(102,2); g:flush()
   assert(b.qt.PartyFocus()==102 and not b.qt.PartyCanFly(25,77),"retained a previous departure")
 end
+-- Hand-in advice names a shared objective from the local log. No titles,
+-- player names or objective text are needed from the sender.
+do
+  local g=party(4)
+  local a,b,c,d=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local function hunt(x,y)
+    return {questID=456,title="Hunt",isComplete=x==7 and y==4,objectives={
+      {have=x,need=7,text="Young Nightsaber slain: "..x.."/7"},
+      {have=y,need=4,text=y.." / 4 Young Thistle Boar"}}}
+  end
+  local mine=hunt(7,4)
+  local function report(player,x,y)
+    player.qt.lastQuests={hunt(x,y)}
+    player.qt.PartyLogChanged(); player.qt.PartyTick()
+    for _,msg in ipairs(g.queue) do
+      assert(not msg.msg:find("Young") and not msg.msg:find("Hunt") and not msg.msg:find("Player"))
+    end
+    g:flush()
+  end
+  local function plan()
+    local p={seconds=120,jobs={{id=456}},steps={{travel=true,text="Fly"},{icon="turnin",questID=456,text="Hand in Hunt"}}}
+    a.qt.UpdatePartyPlan(p,{mine},a.qt.ReadTravel(at(0)))
+    return p
+  end
+  d.far=true
+  report(b,6,2); report(c,7,3); report(d,2,1)
+  local p=plan()
+  local first=p.steps[1]
+  assert(first.key=="wait:456" and first.reason:find("Young Thistle Boar"),first.reason)
+  assert(first.reason:find("Player2 %(2%)") and first.reason:find("Player3 %(1%)") and first.reason:find("+1 more",1,true))
+  local tip=table.concat(a.qt.PowerAction(p,{level=1}).tip," ")
+  assert(tip:find("Young Nightsaber slain · Player2 %(1%)") and not tip:find("Player4"))
+  assert(not tip:find("7/7") and not tip:find("4 / 4"))
+  g.now=g.now+4
+  report(b,7,4)
+  first=plan().steps[1]
+  assert(first.reason:find("Young Thistle Boar") and not first.reason:find("Player2") and not first.reason:find("more"))
+  mine.objectives[1].need=8
+  assert(not plan().steps[1].reason:find("Young"),"incompatible requirements inherited a local name")
+  mine.objectives={}
+  assert(plan().steps[1].reason:find("Player3 %(1%)"),"missing labels lost the help reminder")
+  g.now=g.now+51
+  assert(plan().steps[1].travel,"stale objective data held the route")
+end
 print("Party simulation passed (2-5 players)")
