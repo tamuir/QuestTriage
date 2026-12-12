@@ -1200,6 +1200,7 @@ end
 -- replan after 100 yards. A slower refresh keeps timers, cooldowns and party data current.
 local pending = false
 local function panelTick()
+  QT.RetryPartyHello()
   if pending or planner.active then return end
   QT.CheckArrival()
   local age = GetTime() - lastRefresh
@@ -1294,6 +1295,11 @@ local function registerOptions()
     L["Equip suggestions"], DEFAULTS.gearTips)
   gearTips:SetValueChangedCallback(function() QT.Render() end)
   Settings.CreateCheckbox(category, gearTips, L["Suggest equipping upgrades that are already in your bags."])
+
+  local party = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_PARTY", "sharePlan", QuestTriageCharDB, Settings.VarType.Boolean,
+    L["Plan with your party"], false)
+  party:SetValueChangedCallback(function(_, value) QT.SetPartySharing(value) end)
+  Settings.CreateCheckbox(category, party, L["When party members also use Quest Triage, follow the leader's quest and only take flights everyone has. Shares your current quest and flight paths with the party."])
 
   local openMap = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_OPENMAP", "openMap", opts, Settings.VarType.Boolean,
     L["Open the map when pinning"], DEFAULTS.openMap)
@@ -1400,6 +1406,10 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
   elseif event == "PLAYER_ENTERING_WORLD" then
     if QuestTriageDB.shown ~= false then QT.SetShown(true) else requestRender() end
     setFaded(InCombatLockdown())
+    QT.AnnounceParty()
+  elseif event == "GROUP_ROSTER_UPDATE" then
+    QT.PartyRosterChanged()
+    requestRender()
   elseif event == "PLAYER_XP_UPDATE" then
     QT.UpdatePace(pace, UnitLevel("player"), UnitXP("player"), UnitXPMax("player"), time())
     requestRender()
@@ -1431,6 +1441,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     if QT.lastSpecs and QT.UpdateFightRow(QT.lastSpecs, nil) then layout(QT.lastSpecs) end
     setFaded(true)
   elseif event == "PLAYER_REGEN_ENABLED" then
+    QT.RetryPartyHello()
     setFaded(false)
     requestRender()
   elseif event == "QUEST_ACCEPTED" then
@@ -1505,8 +1516,7 @@ SlashCmdList.QUESTTRIAGE = function(msg)
       QT.ShowCopyWindow(L["Power Leveling"], QT.PreviewBand(level))
     end
   elseif msg == "party on" or msg == "party off" then
-    QuestTriageCharDB.sharePlan = msg == "party on"
-    QT.ResetPartyPlan()
+    QT.SetPartySharing(msg == "party on")
     print("|cffffd100Quest Triage:|r " .. (QuestTriageCharDB.sharePlan and L["Party route sharing enabled."] or L["Party route sharing disabled."]))
   elseif msg == "reset" then
     QuestTriageDB.pos = nil

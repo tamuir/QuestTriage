@@ -684,6 +684,7 @@ do
   assert(ns.ReadQuestLog()[1].shared == 0 and checks == 1)
 end
 
+assert(loadfile("tests/party.lua"))()
 assert(loadfile("tests/power.lua"))(QT)
 assert(loadfile("tests/refresh.lua"))(QT)
 assert(loadfile("tests/pins.lua"))(QT)

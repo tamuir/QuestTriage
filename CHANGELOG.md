@@ -2,6 +2,21 @@
 
 ## [Unreleased]
 
+## [0.6.5-beta.1] - 2026-12-12
+
+**Party planning beta for WoW Forever.** Install this beta on each participating character and use Power Leveling with the panel visible. The stable release is still 0.6.4.
+
+- When Quest Triage detects another user in your party, it asks once per character whether to plan together. Change your choice in Options under "Plan with your party" or use `/qt party on` and `/qt party off`.
+- Before you opt in, the addon exchanges only a greeting and acknowledgement. Declining stops discovery. Enabling sharing sends your current quest ID, remaining credits and affordable flight connections to the party.
+- Joining during combat defers discovery. Leaving clears stale party information.
+
+**Help test with a friend**
+
+1. Form a party and check that each character gets one prompt. Decline on one character, reload and confirm it stays off. Turn it back on in Options.
+2. Try a shared quest with different progress. Give the plan a few seconds to update. The player who finishes first should see a reminder to help a nearby member who still needs credit.
+3. Change leaders and try a flight only one character has learned. The group should follow the new leader on eligible quests and skip flights anyone cannot take.
+4. Report issues at [GitHub](https://github.com/tamuir/QuestTriage/issues) with party size, the steps you took, and what each player saw. Review `/qt debug` for names and location details before sharing it publicly.
+
 ## [0.6.4] - 2026-12-12
 
 - Reduced [frame freezes near level-up](https://github.com/tamuir/QuestTriage/issues/2) with large quest logs. Power Leveling reuses travel calculations and spreads longer searches across frames. Changing targets updates the fight warning without recalculating your route.
