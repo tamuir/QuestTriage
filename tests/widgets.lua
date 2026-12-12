@@ -25,9 +25,11 @@ local function widget()
 end
 env.UIParent=widget()
 env.buttons={}
+env.frames={}
 env.CreateFrame=function(kind,name)
   local w=widget()
   if kind=="Button" then table.insert(env.buttons,w) end
+  if kind=="Frame" then table.insert(env.frames,w) end
   w.ScrollBar=widget()
   if name then env[name]=w end
   return w

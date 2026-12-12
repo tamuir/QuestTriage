@@ -1012,7 +1012,7 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     if a.xp and a.xp > 0 and need and need > 0 then
       table.insert(meta, L["+%d%% of level"]:format(math.floor(a.xp / player.xpMax * 100 + 0.5)))
     end
-    add({ style = "hero", planned = a.planned, icon = a.icon, text = a.text,
+    add({ style = "hero", planned = a.planned, showRange = a.showRange, icon = a.icon, text = a.text,
       tripSummary = a.tripSummary, sub = a.tripSummary or (#meta > 0 and table.concat(meta, "  ·  ") or nil),
       kind = a.kind, data = a.data, loc = a.loc, tip = a.tip, questID = a.questID, key = a.key, pinQuestID = a.pinQuestID, thenLoc = a.thenLoc, thenTitle = a.thenTitle, checklist = a.checklist,
       yards = a.loc and a.loc.yards, here = a.here, qlevel = a.qlevel, skips = a.skips })
@@ -1037,7 +1037,20 @@ function QT.BuildRows(buckets, player, power, opts, groups)
     if stops[2] or done[1] then
       for i, d in ipairs(done) do add({ style = "routeStop", done = true, num = i, step = i, text = d.text }) end
       local n = #done
-      stops[1].current = true
+      local current=stops[1]
+      current.current=true
+      -- The card names the action. Use the active node for the actual
+      -- destination, retaining combined rewards and every step on hover.
+      local loc=current.loc
+      if loc and loc.name and current.checks[1] and loc.name~=loc.zone then
+        current.text=loc.name
+        if #current.checks>1 then
+          current.text=current.text.."  ·  "..L["+%d more"]:format(#current.checks-1)
+        else
+          if loc.zone then current.text=current.text.."  |cffbdc8d8· "..loc.zone.."|r" end
+          if current.icon=="turnin" then current.right=nil end
+        end
+      end
       for i, s in ipairs(stops) do
         if s.checks[1] then n = n + 1; s.num = n end -- travel has no number
         s.step = #done + i

@@ -89,12 +89,12 @@ function QT.TransportLocation(p)
   return QT.MapLocation(p[1],x or p[2]/100,y or p[3]/100,p[4])
 end
 
--- Angle (radians, 0 = north, counter-clockwise) from where you stand to loc, for the live arrow.
+-- Heading (radians, 0 = north, counter-clockwise) and yards for the live compass.
 function QT.AngleTo(loc)
   if not (HBD and loc and loc.wx) then return nil end
   local px, py, pinst = HBD:GetPlayerWorldPosition()
   if not px or pinst ~= loc.inst then return nil end
-  return (HBD:GetWorldVector(pinst, px, py, loc.wx, loc.wy))
+  return HBD:GetWorldVector(pinst, px, py, loc.wx, loc.wy)
 end
 
 -- fn returns either a ready loc table (with uiMapId) or Questie's (spawn, areaId, name), then optionally a

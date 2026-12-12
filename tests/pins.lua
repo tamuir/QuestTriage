@@ -56,3 +56,13 @@ assert(ns.SetWaypoint(loc,{icon="group",quiet=true,meeting=point}))
 assert(ns.PinInfo().meeting==point and world[#world]==button and mini[#mini]==mini[2])
 button:OnClick("RightButton")
 assert(not ns.PinInfo())
+
+-- The compass reads the distance from the same map vector as the angle.
+function pins:GetPlayerWorldPosition() return 10,20,1 end
+function pins:GetWorldVector(inst,x,y,tx,ty)
+  assert(inst==1 and x==10 and y==20 and tx==30 and ty==40)
+  return 1.5,28.28
+end
+local angle,yards=ns.AngleTo({inst=1,wx=30,wy=40})
+assert(angle==1.5 and yards==28.28)
+assert(not ns.AngleTo({inst=2,wx=30,wy=40}))

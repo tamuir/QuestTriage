@@ -75,7 +75,7 @@ do
   local me={level=16,zone="Elwynn Forest",xp=1821,xpMax=16000}
   for _,compact in ipairs({false,true}) do
     local row=QT.BuildRows(QT.Triage({},me),me,{}, {style="power",plan=trip,compact=compact})[1]
-    assert(row.sub=="Redridge Mountains · 567 yd\n2 quests · 1,640 XP · ~6 min\n~2× XP/min vs Bounty on Murlocs",row.sub)
+    assert(row.showRange and row.yards==567 and row.sub=="Redridge Mountains\n2 quests · 1,640 XP · ~6 min\n~2× XP/min vs Bounty on Murlocs",row.sub)
     local tip=table.concat(row.tip," ")
     assert(tip:find("Hilary's Necklace",1,true) and tip:find("295.5 XP/min",1,true))
   end
@@ -153,12 +153,12 @@ do
   for _,compact in ipairs({true,false}) do
     local card=QT.BuildRows(QT.Triage(log,me),me,{}, {style="power",compact=compact,plan=plan})[1]
     assert(card.key=="do:459" and card.loc.name=="Grell" and card.yards==78)
-    assert(card.text=="The Woodland Protector" and card.sub=="Grell · 0/8 · 78 yd SW",card.sub)
+    assert(card.text=="The Woodland Protector" and card.showRange and card.sub=="Grell · 0/8",card.sub)
   end
   local other={questID=999999,title="Local hunt",level=1,xp=250,inArea=true,loc=grell,objectives={{have=0,need=8}}}
   ns.QuestFinisher=function() return point(-4,"Tarindrella") end
   local live=ns.BuildPowerPlan(me,QT.Triage({other},me),nil,start,{speed=7,edges={}})
-  assert(live.steps[1].loc==grell and ns.PowerAction(live,me).tripSummary:find("78 yd SW"))
+  assert(live.steps[1].loc==grell and ns.PowerAction(live,me).showRange and ns.PowerAction(live,me).loc.yards==78)
   local offers={{questID=97977,title="Nature's Call",level=3,giver=point(-4,"Tarindrella")}}
   -- Scoring and forecasting should index travel connections once per
   -- refresh, even when the goal search falls back to a partial trip.
@@ -576,7 +576,7 @@ for _,row in ipairs(expanded) do
   end
 end
 assert(#stops==3 and actions==4,"every stop, steps in the tooltip")
-assert(stops[1].current and stops[1].num==1 and stops[1].text=="Hand in Tribes at War" and stops[1].right=="+2,900 XP")
+assert(stops[1].current and stops[1].num==1 and stops[1].text=="Mangletooth  ·  +2 more" and stops[1].right=="+2,900 XP")
 assert(not stops[2].num and stops[2].text:find("Hearth to The Crossroads",1,true),"travel has no number")
 assert(stops[3].num==2 and stops[3].last and stops[3].loc==thungrim and stops[3].kind=="goto" and stops[3].text=="Hand in Speak with Thun'grim")
 -- Game data checks a stop off: Tribes and the shards handed in finish the Mangletooth stop, once.

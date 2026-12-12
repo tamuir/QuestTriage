@@ -169,3 +169,41 @@ env.QuestTriageDB.shown=true
 checkPreview("party demo 5")
 checkPreview("party live 5")
 assert(runs==start+1 and #queue==0)
+
+-- The Next card has one compass. A turn or a change in distance must
+-- never launch a new route search or leave an old reading on a new task.
+do
+  local before=runs
+  local hero={style="hero",planned=true,text="Hunt",loc={wx=0,wy=0,inst=1},showRange=true,yards=78}
+  ns.lastSpecs={hero}
+  local distance,angle=78.2,1.5
+  ns.AngleTo=function(loc) assert(loc==hero.loc); return angle,distance end
+  env.GetPlayerFacing=function() return 0.5 end
+  ns.RefreshPartyRows()
+  local nav
+  for _,w in ipairs(env.frames) do if rawget(w,"distance") then assert(not nav); nav=w end end
+  assert(nav,"missing compass")
+  local rotation
+  nav.pointer.SetRotation=function(_,value) rotation=value end
+  panel:OnUpdate(0.25)
+  assert(nav:IsShown() and rotation==1 and nav.distance.label=="78 yd" and nav.distance:IsShown())
+  ns.RefreshPartyRows()
+  assert(nav:IsShown() and nav.distance:IsShown(),"party refresh blinked the compass")
+  angle,distance=2,36.8
+  panel:OnUpdate(0.05)
+  assert(rotation==1.5 and nav.distance.label=="78 yd","distance text should update slower than the pointer")
+  panel:OnUpdate(0.25)
+  assert(nav.distance.label=="37 yd")
+  angle,distance=nil,nil
+  panel:OnUpdate(0.1)
+  assert(not nav:IsShown(),"lost map position kept a stale compass")
+  hero.showRange=false
+  ns.RefreshPartyRows()
+  angle,distance=1,0
+  panel:OnUpdate(0.25)
+  assert(nav:IsShown() and not nav.distance:IsShown(),"hearthstone acquired a walking distance")
+  hero.loc=nil
+  ns.RefreshPartyRows()
+  panel:OnUpdate(0.25)
+  assert(not nav:IsShown() and runs==before and #queue==0)
+end

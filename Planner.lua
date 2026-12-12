@@ -914,12 +914,9 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
 end
 
 -- Only the scored trip belongs on the card. plan.more is a longer forecast.
-local function pickupSummary(plan, loc, tip)
+local function pickupSummary(plan, loc, tip, player)
   local lines = {}
-  if loc and loc.yards then
-    local distance = L["%s yd"]:format(QT.Commas(floor(loc.yards + 0.5)))
-    lines[1] = loc.zone and (loc.zone .. " · " .. distance) or distance
-  end
+  if loc and loc.zone and loc.zone~=player.zone then lines[1]=loc.zone end
   local count = #plan.jobs
   local quests = count == 1 and L["1 quest"] or L["%d quests"]:format(count)
   lines[#lines+1] = L["%s · %s XP · ~%d min"]:format(quests, QT.Commas(plan.xp), math.ceil(plan.seconds / 60))
@@ -978,19 +975,17 @@ function QT.PowerAction(plan, player)
       end
     end
   elseif first.areaTitle and loc and loc.yards and not reason then
-    local distance=L["%s yd"]:format(QT.Commas(floor(loc.yards+0.5)))
-    if loc.dir then distance=distance.." "..loc.dir end
-    if first.count then distance=first.count.." · "..distance end
+    local target=loc.name and loc.name~=first.areaTitle and loc.name or L["Objective"]
     if first.detail and first.detail~="" then tip[#tip+1]=first.detail end
-    tripSummary=loc.name and loc.name~=first.areaTitle and loc.name.." · "..distance or distance
+    tripSummary=first.count and target.." · "..first.count or target
   elseif first.bagReady then
     stepDetail=L["quest item in bags"]
   elseif first.icon=="pickup" and plan.singles and not reason then
-    tripSummary=pickupSummary(plan,loc,tip)
+    tripSummary=pickupSummary(plan,loc,tip,player)
   elseif first.travel and not first.reason and plan.steps[2] and plan.steps[2].loc and plan.steps[2].loc.name then
     stepDetail=L["Next: %s"]:format(plan.steps[2].loc.name)
   end
-  return { text=first.areaTitle or first.text, planned=true, stepDetail=stepDetail, tripSummary=tripSummary, icon=first.icon=="flight" and "flight" or first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
+  return { text=first.areaTitle or first.text, planned=true, showRange=not first.travel and yards<huge, stepDetail=stepDetail, tripSummary=tripSummary, icon=first.icon=="flight" and "flight" or first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
     loc=loc, kind=loc and "goto" or "quest", data=first.questID, key=first.key, skips=first.icon=="pickup" and {{questID=first.questID,title=QT.RouteQuests[first.questID] and QT.RouteQuests[first.questID].title or first.text}} or nil,
     questID=first.questID, tip=tip }
 end

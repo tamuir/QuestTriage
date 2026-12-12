@@ -430,10 +430,6 @@ local function getRow(i)
   r.rail:SetColorTexture(GOLD[1], GOLD[2], GOLD[3], 0.45)
   r.ring, r.socket = circle(r, 0), circle(r, 1)
   r.num = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontNode")
-  r.arrow = r:CreateTexture(nil, "ARTWORK")
-  r.arrow:SetAtlas("UI-HUD-Minimap-Arrow-Player")
-  r.arrow:SetSize(28, 28)
-  r.arrow:SetPoint("RIGHT", -8, 0)
   r.text = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontItem")
   r.text:SetJustifyH("LEFT")
   r.sub = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontMeta")
@@ -483,6 +479,42 @@ local STYLE = {
   routeMore = { font = "QuestTriageFontMeta", x = 37, gap = 0 },
 }
 
+-- Share one compass across the row pool. The vector driving the pointer
+-- also gives us the walking distance, without another location lookup.
+local compass=CreateFrame("Frame",nil,content)
+compass:SetSize(56,48)
+compass:EnableMouse(false)
+compass.pointer=compass:CreateTexture(nil,"ARTWORK",nil,2)
+compass.pointer:SetAtlas("UI-HUD-Minimap-Arrow-Player")
+compass.pointer:SetSize(26,26)
+local rim,face=circle(compass,0),circle(compass,1)
+rim:SetSize(32,32)
+rim:SetPoint("CENTER",compass.pointer,"CENTER")
+rim:SetColorTexture(0.92,0.72,0.36,0.78)
+face:SetSize(30,30)
+face:SetPoint("CENTER",compass.pointer,"CENTER")
+face:SetColorTexture(0.045,0.065,0.10,1)
+compass.distance=compass:CreateFontString(nil,"OVERLAY","QuestTriageFontMeta")
+compass.distance:SetPoint("BOTTOM",0,1)
+compass.distance:SetTextColor(1,0.85,0.56)
+compass:Hide()
+
+local function attachCompass(row,showRange)
+  local loc=row.loc
+  if compass.owner==row and compass.showRange==showRange and compass.wx==loc.wx
+      and compass.wy==loc.wy and compass.inst==loc.inst then return end
+  compass.owner,compass.wx,compass.wy,compass.inst=row,loc.wx,loc.wy,loc.inst
+  compass:Hide()
+  compass:SetParent(row)
+  compass:ClearAllPoints()
+  compass:SetPoint("RIGHT",row,"RIGHT",showRange and -2 or 5,0)
+  compass.pointer:ClearAllPoints()
+  compass.pointer:SetPoint("CENTER",0,showRange and 7 or 0)
+  compass.showRange=showRange
+  compass.lastYards,compass.elapsed=nil,0
+  compass.distance:Hide()
+end
+
 local heroRow -- the Next card, whose arrow follows your facing
 local faded = false
 -- One strip shared by the pooled rows. The unfilled track shows the gap to the next level.
@@ -527,7 +559,7 @@ local function measureRow(r,s,width,narrow)
       r.list:SetWidth(textWidth)
       h=h+r.list:GetStringHeight()+4
     end
-    h=math.max(h+10,44)
+    h=math.max(h+10,s.showRange and 56 or 44)
   end
   r.rowHeight=h
   return h
@@ -594,7 +626,7 @@ local function layout(specs)
     local inset = route and 10 or (isHeader or isForecast or s.style=="crew" or s.style=="party") and 4 or 2 -- route rows leave line between their nodes
     local barWidth=s.style=="crew" and (compact and 80 or 94) or BAR_W
     local column=s.style=="crew" and s.progress and 48 or RIGHT_W
-    local rightW = (s.right and column + 4 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and r.loc) and 40 or 0)
+    local rightW = (s.right and column + 4 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and s.loc) and (s.showRange and 58 or 44) or 0)
     r.text:SetFontObject(st.font)
     r.text:SetTextColor(_G[st.font]:GetTextColor())
     r.text:ClearAllPoints()
@@ -713,7 +745,8 @@ local function layout(specs)
     elseif isHero then
       r.accent:SetColorTexture(1, 0.79, 0.2, 0.95)
       r.bg:SetColorTexture(0.14, 0.11, 0.06, 0.88)
-      heroRow = r.loc and r or nil
+      heroRow = s.loc and r or nil
+      if heroRow then attachCompass(r,s.showRange) end
     elseif isForecast then
       local f = s.forecast
       local width = contentWidth - 12
@@ -737,7 +770,6 @@ local function layout(specs)
     elseif isHeader then
       r.bg:SetColorTexture(0.12, 0.12, 0.13, 0.9)
     end
-    r.arrow:SetShown(isHero and r.loc ~= nil)
 
     r:ClearAllPoints()
     r:SetPoint("TOPLEFT", s.half==2 and rowWidth+4 or 0, -y)
@@ -752,6 +784,7 @@ local function layout(specs)
     if route then routeTop, routeBottom = routeTop or y, y + h end
     if s.half~=1 then y = y + h end
   end
+  if not heroRow then compass:Hide(); compass.owner=nil end
   for i = #specs + 1, #rows do rows[i]:Hide() end
   -- The route's scrollbar: a hairline track down the card's right edge, the thumb where the window is.
   routeBar:SetShown(routeTop ~= nil and routeWindow ~= nil)
@@ -799,18 +832,35 @@ local arrowElapsed = 0
 frame:SetScript("OnUpdate", function(_, elapsed)
   arrowElapsed = arrowElapsed + elapsed
   if arrowElapsed < 0.05 then return end
-  arrowElapsed = 0
+  elapsed,arrowElapsed = arrowElapsed,0
   if hoveredForecast and hoveredForecast.forecast and GameTooltip:IsOwned(hoveredForecast)
       and not InCombatLockdown() and hoveredForecast.forecastExpanded ~= IsShiftKeyDown() then
     showForecast(hoveredForecast)
   end
   if not heroRow then return end
-  local angle, facing = QT.AngleTo(heroRow.loc), GetPlayerFacing()
-  if angle and facing then
-    heroRow.arrow:SetRotation(angle - facing)
-    heroRow.arrow:Show()
-  else
-    heroRow.arrow:Hide()
+  local angle,yards=QT.AngleTo(heroRow.loc)
+  local facing=GetPlayerFacing()
+  if not angle or not facing then
+    compass:Hide()
+    compass.lastYards=nil
+    return
+  end
+  compass.pointer:SetRotation(angle-facing)
+  compass:Show()
+  if not compass.showRange then return end
+  if not yards then
+    compass.distance:Hide()
+    compass.lastYards=nil
+    return
+  end
+  compass.elapsed=compass.elapsed+elapsed
+  if compass.lastYards and compass.elapsed<0.25 then return end
+  compass.elapsed=0
+  local rounded=math.floor(yards+0.5)
+  if rounded~=compass.lastYards then
+    compass.lastYards=rounded
+    compass.distance:SetText(L["%s yd"]:format(QT.Commas(rounded)))
+    compass.distance:Show()
   end
 end)
 
