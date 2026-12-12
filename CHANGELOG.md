@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Open `/qt options` for routing, tips and vendor settings. **Panel** and **Party** now have their own pages. **Party → Start preview** simulates two teammates without changing your sharing preferences.
+
 - The tracker has a dark slate background, clearer section controls and a gold highlight for your current route stop. In Power Leveling, the Next card separates the action from the quest title and shows live walking distance under the compass. Compact mode keeps the destination on the card. Opening the route or a quest section reuses the current plan.
 - Party progress uses teal bars and labels. Missing quests and stale reports stand out in amber. Try the shorter sharing preview with `/questtriage party demo 3 4`.
 

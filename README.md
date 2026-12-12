@@ -67,9 +67,11 @@ Works **with or without Questie**: a bundled catalog of 970 quests (levels 1–6
 
 Readable colors (7:1 contrast), every line one row, details on hover, adjustable size and background opacity (see-through text gets a dark outline, so it stays readable over anything), and it fades in combat so it never blocks the fight.
 
-![Quest Triage settings in the game's Options window: the leveling style menu open on Power Leveling, Batch by hub and One at a time, then timed quests first, compact leveling stat, compact panel, lock panel position, sell gray items automatically, hearthstone tips, open the map when pinning, fade in combat, panel size and background opacity](docs/images/settings.png)
+Click the gear on the tracker or type `/qt options` to open **Options → AddOns → Quest Triage**.
 
-*Simple settings in the game's own Options window: Power Leveling, Batch or one at a time, when timed quests go first, compact panel and its stat, auto-sell greys, opening the map when you pin, lock, size, background opacity, combat fade.*
+- **Quest Triage** lets you choose how to plan your route, prioritize timed quests, open the map, show tips and sell gray items.
+- **Panel** controls compact mode, the leveling stat, position lock, combat fade, size and opacity.
+- **Party** lets you choose how to level together, manage sharing for this character and preview a group while solo.
 
 ## How to use
 
@@ -126,7 +128,7 @@ Leveling history and flight measurements stay on your computer. Quest Triage use
 
 ## Leveling together
 
-Open Options → Quest Triage → Plan with your party. Characters that enabled the previous, narrower sharing option need to opt in again. Use the full command `/questtriage` if another addon uses `/qt`.
+Open **Options → AddOns → Quest Triage → Party** and enable **Plan with your party**. To try it first, click **Start preview** while solo and out of combat, then close Options. The preview simulates two teammates and leaves your sharing preference unchanged. Characters that enabled the previous, narrower sharing option need to opt in again. Use the full command `/questtriage` if another addon uses `/qt`.
 
 - **Level together** ranks Power Leveling trips using nearby participants' shared quests and remaining work. It estimates rewards using your XP per character and assumes nearby players travel together. The slowest reported objective progress adds time for the group. The ranking boost is capped at 75%. Your XP and level forecast stay personal. The separate near-level search still targets your own level. Players can see different recommendations.
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
