@@ -91,6 +91,8 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
+| `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
+| `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
 | `/questtriage party status` or `/questtriage party resync` | Check member status or request fresh progress |
 | `/qt stats` | Your leveling stats: XP per hour (session and recent), time to level, how fast objective credits come in |
@@ -119,15 +121,17 @@ Leveling history and flight measurements stay on your computer. Quest Triage use
 
 Open Options → Quest Triage → Plan with your party. Characters that enabled the previous, narrower sharing option need to opt in again. Use the full command `/questtriage` if another addon uses `/qt`.
 
-- **Level together** gives shared work with nearby players a modest preference in Power Leveling. A much better solo opportunity can still win. This is a local recommendation, so players may see different routes.
+- **Level together** ranks Power Leveling trips using nearby participants' shared quests and remaining work. It estimates rewards using your XP per character and assumes nearby players travel together. The slowest reported objective progress adds time for the group. The ranking boost is capped at 75%. Your XP and level forecast stay personal. The separate near-level search still targets your own level. Players can see different recommendations.
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
 - **Independent** shows progress while keeping your own route and travel options.
 
-Click the party heading to fold the section. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility. **Continue anyway** skips a help reminder for the current stop.
+The Next card shows when the group is ready and when someone needs help before a flight or hand-in. Routine progress folds into a single heading. Click it to expand or collapse. **Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress. Click a quest from your log to inspect it. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. WoW checks eligibility. **Continue anyway** skips a help reminder for the current stop.
 
 Progress sync runs while the panel is hidden. Combat, raids and chat restrictions pause updates. A stale or unknown player cannot hold your route. Coordinated flights require recent confirmation from active participants. Enable **Coordinate hearthstones** separately to share your innkeeper ID and hearthstone cooldown during group planning. A shared hearth requires recent ready confirmations for the same inn from every active participant. Personal teleports stay out of shared routes.
 
 When a leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or nearby prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
+
+**Live preview** follows your actual quest counts with fictional teammates. As you earn credit, some simulated players move ahead and others lag behind. **Teammates +1** advances only their simulated progress. If the preview matches your current Next quest, the card labels the simulated advice. Your route and real quest log stay unchanged. The live preview pauses in combat and ends when you group or type `/questtriage party stop`.
 
 The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Try the ten scenarios or click **Exit demo**. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
