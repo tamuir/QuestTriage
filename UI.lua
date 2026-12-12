@@ -126,7 +126,7 @@ gear:SetScript("OnEnter", function(self)
   if InCombatLockdown() then return end
   GameTooltip:SetOwner(self, "ANCHOR_LEFT")
   GameTooltip:SetText(L["Options"], 1, 1, 1)
-  GameTooltip:AddLine(L["Leveling style, timed quests, tips, size and more."], 0.8, 0.8, 0.8, true)
+  GameTooltip:AddLine(L["Route planning, panel appearance and party settings."], 0.8, 0.8, 0.8, true)
   GameTooltip:Show()
 end)
 gear:SetScript("OnLeave", GameTooltip_Hide)
@@ -1484,8 +1484,28 @@ local category
 local function registerOptions()
   if not (Settings and Settings.RegisterVerticalLayoutCategory) then return end
   local opts = QuestTriageDB.opts
-  category = Settings.RegisterVerticalLayoutCategory("Quest Triage")
+  local layout
+  category,layout = Settings.RegisterVerticalLayoutCategory("Quest Triage")
+  local function heading(page, title)
+    if page and CreateSettingsListSectionHeaderInitializer then
+      page:AddInitializer(CreateSettingsListSectionHeaderInitializer(title))
+    end
+  end
 
+  -- Keep native search, keyboard navigation and per-page defaults. On
+  -- clients without subpages the same controls stay on the main list.
+  local function subpage(title, tooltip)
+    if not Settings.RegisterVerticalLayoutSubcategory then return category,layout end
+    local page,body=Settings.RegisterVerticalLayoutSubcategory(category,title)
+    if layout and CreateSettingsButtonInitializer then
+      layout:AddInitializer(CreateSettingsButtonInitializer(title,L["Open"],function()
+        Settings.OpenToCategory(page:GetID())
+      end,tooltip,false))
+    end
+    return page,body
+  end
+
+  heading(layout,L["Route planning"])
   local style = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_STYLE", "style", opts, Settings.VarType.String,
     L["Leveling style"], DEFAULTS.style)
   style:SetValueChangedCallback(function() QT.Render() end)
@@ -1510,82 +1530,106 @@ local function registerOptions()
     return c:GetData()
   end, L["When a quest with a timer jumps ahead of everything else."])
 
-  compactSetting = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_COMPACT", "compact", opts, Settings.VarType.Boolean,
-    L["Compact panel"], DEFAULTS.compact)
-  compactSetting:SetValueChangedCallback(compactChanged)
-  local stat = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_STAT", "stat", opts, Settings.VarType.String,
-    L["Compact leveling stat"], DEFAULTS.stat)
-  stat:SetValueChangedCallback(function() QT.Render() end)
-  Settings.CreateDropdown(category, stat, function()
-    local c = Settings.CreateControlTextContainer()
-    c:Add("eta", L["Time to level"])
-    c:Add("speed", L["XP per hour"])
-    c:Add("quests", L["Quests to level"])
-    return c:GetData()
-  end)
-  Settings.CreateCheckbox(category, compactSetting, L["Show only the Next step and its notes, without the quest lists. The - and + buttons on the panel do the same."])
+  local openMap = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_OPENMAP", "openMap", opts, Settings.VarType.Boolean,
+    L["Open map on pin"], DEFAULTS.openMap)
+  Settings.CreateCheckbox(category, openMap, L["Open the world map when you click a step. If disabled, the pin and navigation arrow still appear."])
 
-  local lock = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_LOCKED", "locked", opts, Settings.VarType.Boolean,
-    L["Lock panel position"], DEFAULTS.locked)
-  Settings.CreateCheckbox(category, lock, L["Stop the panel from being dragged."])
-
-  local junk = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_AUTOSELL", "autoSellJunk", opts, Settings.VarType.Boolean,
-    L["Sell gray items automatically"], DEFAULTS.autoSellJunk)
-  Settings.CreateCheckbox(category, junk, L["When you open any vendor, sell all gray (Poor) items and show what they made."])
-
+  heading(layout,L["Tips and vendors"])
   local hearthTips = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_HEARTH", "hearthTips", opts, Settings.VarType.Boolean,
     L["Hearthstone tips"], DEFAULTS.hearthTips)
   hearthTips:SetValueChangedCallback(function() QT.Render() end)
   Settings.CreateCheckbox(category, hearthTips, L["When you're in a town far from where your hearthstone is set, suggest setting it at the inn there."])
 
   local gearTips = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_GEAR", "gearTips", opts, Settings.VarType.Boolean,
-    L["Equip suggestions"], DEFAULTS.gearTips)
+    L["Gear upgrade tips"], DEFAULTS.gearTips)
   gearTips:SetValueChangedCallback(function() QT.Render() end)
   Settings.CreateCheckbox(category, gearTips, L["Suggest equipping upgrades that are already in your bags."])
 
-  local party = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_PARTY", "sharePlan", QuestTriageCharDB, Settings.VarType.Boolean,
+  local junk = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_AUTOSELL", "autoSellJunk", opts, Settings.VarType.Boolean,
+    L["Auto-sell gray items"], DEFAULTS.autoSellJunk)
+  Settings.CreateCheckbox(category, junk, L["When you open any vendor, sell all gray (Poor) items and show what they made."])
+
+  if Settings.RegisterVerticalLayoutSubcategory and CreateSettingsButtonInitializer then
+    heading(layout,L["More settings"])
+  end
+  local panel,panelLayout=subpage(L["Panel"],L["Adjust compact mode, position, size and opacity."])
+  local group,partyLayout=subpage(L["Party"],L["Set up party planning for this character or try a solo preview."])
+
+  heading(panelLayout,L["Panel layout"])
+  compactSetting = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_COMPACT", "compact", opts, Settings.VarType.Boolean,
+    L["Compact panel"], DEFAULTS.compact)
+  compactSetting:SetValueChangedCallback(compactChanged)
+  local compactControl=Settings.CreateCheckbox(panel, compactSetting, L["Hide the quest lists and keep your next step visible. Use the panel’s − and + buttons to switch views."])
+
+  local stat = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_STAT", "stat", opts, Settings.VarType.String,
+    L["Compact stat"], DEFAULTS.stat)
+  stat:SetValueChangedCallback(function() QT.Render() end)
+  local statControl=Settings.CreateDropdown(panel, stat, function()
+    local c = Settings.CreateControlTextContainer()
+    c:Add("eta", L["Time to level"])
+    c:Add("speed", L["XP per hour"])
+    c:Add("quests", L["Quests to level"])
+    return c:GetData()
+  end,L["Show time to level, XP per hour or quests to level in the compact header."])
+  if statControl and compactControl then statControl:SetParentInitializer(compactControl) end
+
+  local lock = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_LOCKED", "locked", opts, Settings.VarType.Boolean,
+    L["Lock panel position"], DEFAULTS.locked)
+  Settings.CreateCheckbox(panel, lock, L["Stop the panel from being dragged."])
+
+  local fade = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_FADE", "fadeInCombat", opts, Settings.VarType.Boolean,
+    L["Fade in combat"], DEFAULTS.fadeInCombat)
+  Settings.CreateCheckbox(panel, fade, L["Fade the panel to 30% in combat and let clicks pass through it."])
+
+  heading(panelLayout,L["Appearance"])
+  local scale = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_SCALE", "scale", opts, Settings.VarType.Number,
+    L["Panel size"], DEFAULTS.scale)
+  scale:SetValueChangedCallback(function(_, value) frame:SetScale(value) end)
+  local sliderOpts = Settings.CreateSliderOptions(0.7, 1.4, 0.05)
+  sliderOpts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return string.format("%d%%", v * 100 + 0.5) end)
+  Settings.CreateSlider(panel, scale, sliderOpts, L["Make the panel bigger or smaller."])
+
+  local bgAlpha = Settings.RegisterAddOnSetting(panel, "QUESTTRIAGE_BGALPHA", "bgAlpha", opts, Settings.VarType.Number,
+    L["Background opacity"], DEFAULTS.bgAlpha)
+  bgAlpha:SetValueChangedCallback(function(_, value) QT.SetOpacity(value) end)
+  local alphaOpts = Settings.CreateSliderOptions(0.2, 1, 0.05)
+  alphaOpts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return string.format("%d%%", v * 100 + 0.5) end)
+  Settings.CreateSlider(panel, bgAlpha, alphaOpts,
+    L["How much of the game shows through the panel. Below 95% every letter gets a dark outline, so the text stays readable over anything."])
+
+  heading(partyLayout,L["Party planning for this character"])
+  local party = Settings.RegisterAddOnSetting(group, "QUESTTRIAGE_PARTY", "sharePlan", QuestTriageCharDB, Settings.VarType.Boolean,
     L["Plan with your party"], false)
   party:SetValueChangedCallback(function(_, value) QT.SetPartySharing(value) end)
-  Settings.CreateCheckbox(category, party, L["Plan together? Shares your active quest IDs, objective counts and affordable flight routes with the party. Change this anytime in Options."])
+  local partyControl=Settings.CreateCheckbox(group, party, L["Share active quest IDs, objective counts and affordable flight routes with your party. Hidden quests stay private."])
 
-  local shareHearth=Settings.RegisterAddOnSetting(category,"QUESTTRIAGE_PARTY_HEARTH","shareHearth",QuestTriageCharDB,Settings.VarType.Boolean,
-    L["Coordinate hearthstones"],false)
-  shareHearth:SetValueChangedCallback(function() QT.RequestPartyRefresh() end)
-  Settings.CreateCheckbox(category,shareHearth,L["Share your inn and hearthstone cooldown with the party while planning together."])
-
-  local mode=Settings.RegisterAddOnSetting(category,"QUESTTRIAGE_PARTY_MODE","partyMode",QuestTriageCharDB,Settings.VarType.String,
+  local mode=Settings.RegisterAddOnSetting(group,"QUESTTRIAGE_PARTY_MODE","partyMode",QuestTriageCharDB,Settings.VarType.String,
     L["Party mode"],"together")
   mode:SetValueChangedCallback(function() QT.Render() end)
-  Settings.CreateDropdown(category,mode,function()
+  local modeControl=Settings.CreateDropdown(group,mode,function()
     local c=Settings.CreateControlTextContainer()
     c:Add("together",L["Level together"],L["Prefer nearby shared work."])
     c:Add("leader",L["Follow leader"],L["Follow the leader when eligible."])
     c:Add("independent",L["Independent"],L["Show progress without changing your route."])
     return c:GetData()
-  end,L["Power Leveling"])
+  end,L["Choose how shared progress affects your Power Leveling route."])
 
-  local openMap = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_OPENMAP", "openMap", opts, Settings.VarType.Boolean,
-    L["Open the map when pinning"], DEFAULTS.openMap)
-  Settings.CreateCheckbox(category, openMap, L["Clicking a step opens the world map at its pin. Off: the pin is set quietly (map, minimap and navigation arrow)."])
+  local shareHearth=Settings.RegisterAddOnSetting(group,"QUESTTRIAGE_PARTY_HEARTH","shareHearth",QuestTriageCharDB,Settings.VarType.Boolean,
+    L["Coordinate hearthstones"],false)
+  shareHearth:SetValueChangedCallback(function() QT.RequestPartyRefresh() end)
+  local hearthControl=Settings.CreateCheckbox(group,shareHearth,L["Share your inn and hearthstone cooldown with the party in Level together or Follow leader mode."])
+  -- Indent the related preferences without requiring consent to edit them.
+  if partyControl then
+    modeControl:SetParentInitializer(partyControl)
+    hearthControl:SetParentInitializer(partyControl)
+  end
 
-  local fade = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_FADE", "fadeInCombat", opts, Settings.VarType.Boolean,
-    L["Fade in combat"], DEFAULTS.fadeInCombat)
-  Settings.CreateCheckbox(category, fade, L["Fade the panel to 30% in combat and let clicks pass through it."])
-
-  local scale = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_SCALE", "scale", opts, Settings.VarType.Number,
-    L["Panel size"], DEFAULTS.scale)
-  scale:SetValueChangedCallback(function(_, value) frame:SetScale(value) end)
-  local sliderOpts = Settings.CreateSliderOptions(0.7, 1.4, 0.05)
-  sliderOpts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return string.format("%d%%", v * 100 + 0.5) end)
-  Settings.CreateSlider(category, scale, sliderOpts, L["Make the panel bigger or smaller."])
-
-  local bgAlpha = Settings.RegisterAddOnSetting(category, "QUESTTRIAGE_BGALPHA", "bgAlpha", opts, Settings.VarType.Number,
-    L["Background opacity"], DEFAULTS.bgAlpha)
-  bgAlpha:SetValueChangedCallback(function(_, value) QT.SetOpacity(value) end)
-  local alphaOpts = Settings.CreateSliderOptions(0.2, 1, 0.05)
-  alphaOpts:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right, function(v) return string.format("%d%%", v * 100 + 0.5) end)
-  Settings.CreateSlider(category, bgAlpha, alphaOpts,
-    L["How much of the game shows through the panel. Below 95% every letter gets a dark outline, so the text stays readable over anything."])
+  if partyLayout and CreateSettingsButtonInitializer then
+    heading(partyLayout,L["Try it solo"])
+    partyLayout:AddInitializer(CreateSettingsButtonInitializer(L["Party preview"],L["Start preview"],function()
+      QT.PartyCommand("party demo 3")
+    end,L["While solo and out of combat, practice with two simulated teammates. Close Options to see the preview. Sharing stays unchanged."],true))
+  end
 
   Settings.RegisterAddOnCategory(category)
 end

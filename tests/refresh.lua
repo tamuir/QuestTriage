@@ -125,17 +125,45 @@ assert(runs==start+1 and panel.width==340 and ns.lastSpecs.fightIndex)
 -- The Settings path also runs in WoW. Toggle a five-player demo in the
 -- existing panel, then use the compact party heading to open just that group.
 local setting
+local pages,entries,opened={},{},nil
+local function page(title,parent)
+  local page={parent=parent,headers={},buttons={},keys={}}
+  pages[title]=page
+  function page:GetID() return title end
+  function page:AddInitializer(item)
+    if item.click then self.buttons[item.name]=item.click
+    else self.headers[#self.headers+1]=item.name end
+  end
+  return page,page
+end
+local function control(owner,entry)
+  assert(owner==entry.page)
+  owner.keys[#owner.keys+1]=entry.key
+  function entry:SetParentInitializer(parent) self.parent=parent end
+  return entry
+end
+env.CreateSettingsListSectionHeaderInitializer=function(name) return {name=name} end
+env.CreateSettingsButtonInitializer=function(name,label,click,tooltip,searchable)
+  assert(label and tooltip and searchable~=nil)
+  return {name=name,click=click}
+end
 env.MinimalSliderWithSteppersMixin={Label={}}
 env.Settings={
-  VarType={}, RegisterVerticalLayoutCategory=function() return {} end,
-  RegisterAddOnSetting=function(_,name,key,db)
-    local entry={}
+  VarType={},RegisterVerticalLayoutCategory=page,
+  RegisterVerticalLayoutSubcategory=function(parent,title) return page(title,parent) end,
+  RegisterAddOnSetting=function(owner,name,key,db,_,label,default)
+    assert(not entries[key] and label and default~=nil)
+    if db[key]==nil then db[key]=default end
+    local entry={page=owner,db=db,key=key}
+    entries[key]=entry
     function entry:SetValueChangedCallback(fn) self.callback=fn end
-    function entry:SetValue(v) db[key]=v; self.callback(self,v) end
+    function entry:SetValue(v) db[key]=v; if self.callback then self.callback(self,v) end end
     if name=="QUESTTRIAGE_COMPACT" then setting=entry end
     return entry
   end,
-  CreateCheckbox=noop,CreateDropdown=noop,CreateSlider=noop,RegisterAddOnCategory=noop,
+  CreateCheckbox=control,CreateDropdown=control,CreateSlider=control,
+  RegisterAddOnCategory=function(root) assert(root==pages["Quest Triage"]) end,
+  OpenToCategory=function(id) opened=id end,
   CreateSliderOptions=function() return {SetLabelFormatter=noop} end,
 }
 env.C_ChatInfo={RegisterAddonMessagePrefix=noop}
@@ -144,7 +172,31 @@ ns.TrackTaxi=noop
 local partyPanel=assert(loadfile("PartyPanel.lua"))
 setfenv(partyPanel,env)
 partyPanel("QuestTriage",ns)
+env.QuestTriageCharDB.partyMode="leader"
+env.QuestTriageDB.opts.stat="speed"
 env.QuestTriageFrame:OnEvent("ADDON_LOADED","QuestTriage")
+do
+  local root=pages["Quest Triage"]
+  assert(pages.Panel.parent==root and pages.Party.parent==root)
+  assert(table.concat(root.keys,",")=="style,timedFirst,openMap,hearthTips,gearTips,autoSellJunk")
+  assert(table.concat(pages.Panel.keys,",")=="compact,stat,locked,fadeInCombat,scale,bgAlpha")
+  assert(table.concat(pages.Party.keys,",")=="sharePlan,partyMode,shareHearth")
+  assert(#root.headers==3 and #pages.Panel.headers==2 and #pages.Party.headers==2)
+  for _,entry in pairs(entries) do
+    assert(entry.db==(entry.page==pages.Party and env.QuestTriageCharDB or env.QuestTriageDB.opts))
+  end
+  assert(entries.stat.parent==setting and entries.partyMode.parent==entries.sharePlan and entries.shareHearth.parent==entries.sharePlan)
+  ns.OpenOptions()
+  assert(opened=="Quest Triage")
+  root.buttons.Panel()
+  assert(opened=="Panel")
+  root.buttons.Party()
+  assert(opened=="Party")
+  pages.Party.buttons["Party preview"]()
+  assert(ns.partyDemo and ns.partyDemo.size==3 and not env.QuestTriageCharDB.sharePlan)
+  assert(env.QuestTriageCharDB.partyMode=="leader" and env.QuestTriageDB.opts.stat=="speed")
+  ns.StopPartyDemo()
+end
 setting:SetValue(false)
 local function checkPreview(command)
   ns.PartyCommand(command)
@@ -283,4 +335,16 @@ do
   click("routeToggle",false)
   click("toggle",false)
   ns.BuildRows=build
+end
+
+-- Older Settings clients keep all preferences on one page.
+do
+  pages,entries={},{}
+  env.Settings.RegisterVerticalLayoutSubcategory=nil
+  env.CreateSettingsButtonInitializer=nil
+  env.QuestTriageFrame:OnEvent("ADDON_LOADED","QuestTriage")
+  local root=pages["Quest Triage"]
+  assert(#root.keys==15 and not pages.Panel and not pages.Party)
+  assert(root.headers[#root.headers]=="Party planning for this character")
+  assert(entries.partyMode.db==env.QuestTriageCharDB and entries.stat.db==env.QuestTriageDB.opts)
 end
