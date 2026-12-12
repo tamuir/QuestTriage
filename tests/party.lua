@@ -298,6 +298,16 @@ local function checkLayout(size,compact)
       assert(rows[3].right=="12/14" and rows[2].right=="0/"..size.." ready")
     end
     assert(p.qt.lastQuests[2].objectives[2].have==2)
+    if scene==2 then
+      local labels=0
+      for _,row in ipairs(rows) do
+        if row.text=="Help a teammate" then
+          assert(row.data and row.data.op=="practice")
+          labels=labels+1
+        end
+      end
+      assert(labels==1,"show the help action exactly once")
+    end
     if scene==3 then assert(rows[2].right==size.."/"..size.." ready" and rows[size+2].tone=="mint") end
     if scene==4 then
       local member,practice=rows[size+2],rows[size+3]
@@ -1270,7 +1280,8 @@ for _,compact in ipairs({false,true}) do
   click()
   assert(#qt.lastSpecs==before+2)
   local rows=qt.PartyRows()
-  assert(rows[8].text:find("Wolf pelts · Arwyn") and rows[9].text:find("Boar tusks · Thoran"))
+  assert(rows[6].data.op=="needs" and rows[7].text:find("Wolf pelts · Arwyn") and rows[8].text:find("Boar tusks · Thoran"))
+  assert(rows[9].data.op=="practice" and rows[9].text=="Help a teammate")
   click()
   assert(#qt.lastSpecs==before)
   qt.StopPartyDemo()

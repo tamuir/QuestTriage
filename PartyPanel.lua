@@ -565,9 +565,9 @@ function QT.PartyRows(quests,plan,heroID)
   end
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
-    -- The member label and the practice button already identify a missing
-    -- quest. Keep the eligibility caveat on hover as in a real group.
-    if d.scene~=4 or d.resolved then
+    -- In the help and sharing scenarios, the action already names the
+    -- task. Keep the scenario on hover and show its outcome after practice.
+    if d.resolved or (d.scene~=2 and d.scene~=4) then
       rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
     end
     if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
