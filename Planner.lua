@@ -750,30 +750,41 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   local _, _, race = UnitRace("player")
   local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
   if not race then return end
-  local held, eligible, completed, available, jobs = {}, {}, {}, {}, {}
+  local held, eligible, completed, jobs = {}, {}, {}, {}
   local questie = QT.GuideReady()
-  for _, p in ipairs(offers or {}) do if not p.event and not p.isGroup then available[p.questID] = true end end
+  local _, logCount = C_QuestLog.GetNumQuestLogEntries()
+  travel.freeSlots = logCount and C_QuestLog.GetMaxNumQuestsCanAccept() - logCount
+  local full = travel.freeSlots and travel.freeSlots <= 0
+  -- With live availability (or no free slots), only the offers and the log
+  -- can contribute catalog jobs. Keep the full fallback for standalone use.
+  local limited=questie or full
+  local candidates=limited and {} or QT.RouteQuests
+  if questie and not full then
+    for _,p in ipairs(offers or {}) do
+      if not p.event and not p.isGroup then candidates[p.questID]=QT.RouteQuests[p.questID] end
+    end
+  end
   for bucket, list in pairs(buckets) do
     for _, e in ipairs(list) do
       local id = e.quest.questID
-      if id then held[id] = e.quest; eligible[id] = bucket end
+      if id then
+        held[id],eligible[id]=e.quest,bucket
+        if limited then candidates[id]=QT.RouteQuests[id] end
+      end
     end
   end
   local function done(id)
     if completed[id] == nil then completed[id] = C_QuestLog.IsQuestFlaggedCompleted(id) or false end
     return completed[id]
   end
-  local _, logCount = C_QuestLog.GetNumQuestLogEntries()
-  travel.freeSlots = logCount and C_QuestLog.GetMaxNumQuestsCanAccept() - logCount
-  local full = travel.freeSlots and travel.freeSlots <= 0
   local scanned = 0
-  for id, q in pairs(QT.RouteQuests) do
+  for id, q in pairs(candidates) do
     scanned = scanned + 1
     if travel.checkpoint and scanned % 64 == 0 then travel.checkpoint() end
     local h, bucket = held[id], eligible[id]
     local ok = bucket == "turnin" or bucket == "now" and not h.slow and not (h.blockers and h.blockers[1])
     if not h and not full and not db.hidden[id] and not db.deferred[id] and not db.notOffered[id]
-        and (not questie or available[id]) and QT.RouteEligible(q, player.level, race, faction, done)
+        and QT.RouteEligible(q, player.level, race, faction, done)
         and not done(id) and not C_QuestLog.GetLogIndexForQuestID(id) then
       local tag = C_QuestLog.GetQuestTagInfo(id)
       ok = not tag or (not tag.isElite and not ({[1]=true,[41]=true,[62]=true,[81]=true,[85]=true,[88]=true,[89]=true})[tag.tagID])
@@ -786,7 +797,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   -- Live offers extend the bundled bands when Questie can identify every stop.
   if questie and not full then
     for _, p in ipairs(offers or {}) do
-      if available[p.questID] and not QT.RouteQuests[p.questID] and not held[p.questID] and not db.hidden[p.questID]
+      if not p.event and not p.isGroup and not QT.RouteQuests[p.questID] and not held[p.questID] and not db.hidden[p.questID]
           and not db.deferred[p.questID] and p.giver and p.giver.yards and p.giver.yards<2500
           and p.level and p.level>=player.level-4 and p.level<=player.level+2 then
         QT.PickupItinerary(p)

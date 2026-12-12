@@ -138,7 +138,11 @@ do
   local api=setmetatable({IsQuestFlaggedCompleted=function(id) return id==458 end,
     GetNumQuestLogEntries=function() return 2,20-slots end},{__index=C_QuestLog})
   local loader=assert(loadfile("Planner.lua"))
-  setfenv(loader,setmetatable({UnitRace=function() return "Night Elf","NightElf",4 end,
+  local function boundedPairs(t)
+    assert(t~=ns.RouteQuests,"live planning scanned every catalog quest")
+    return pairs(t)
+  end
+  setfenv(loader,setmetatable({pairs=boundedPairs,UnitRace=function() return "Night Elf","NightElf",4 end,
     UnitFactionGroup=function() return "Alliance" end,C_QuestLog=api,QuestTriageCharDB=db},{__index=_G}))
   loader("QuestTriage",ns)
   local function route(offers)
@@ -166,6 +170,11 @@ do
   local stops=ns.RouteRows(together,1)
   assert(#stops==4 and stops[4].xp==500 and #stops[4].checks==2)
   assert(ns.PowerAction(together,me).tripSummary:find("500 XP"))
+  offers[1].event="Festival"
+  assert(not route(offers).singles[97977])
+  offers[1].event,offers[1].isGroup=nil,true
+  assert(not route(offers).singles[97977])
+  offers[1].isGroup=nil
   slots=0
   assert(route(offers).steps[1].key=="do:459","no empty quest slot")
   slots=18
