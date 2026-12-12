@@ -67,6 +67,8 @@ Works **with or without Questie**: a bundled catalog of 970 quests (levels 1–6
 
 Readable colors (7:1 contrast), every line one row, details on hover, adjustable size and background opacity (see-through text gets a dark outline, so it stays readable over anything), and it fades in combat so it never blocks the fight.
 
+In compact mode, a slim bar tracks progress on your current quest. Inside the quest area the card shows how many objectives remain. When only one is left, it shows that objective. A short gold highlight under the header marks progress or a confirmed hand-in. Teal marks the moment the whole party is ready.
+
 Click the gear on the tracker or type `/qt options` to open **Options → AddOns → Quest Triage**.
 
 - **Quest Triage** lets you choose how to plan your route, prioritize timed quests, open the map, show tips and sell gray items.
@@ -134,11 +136,13 @@ Open **Options → AddOns → Quest Triage → Party** and enable **Plan with yo
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
 - **Independent** shows progress while keeping your own route and travel options.
 
+While you work, Power Leveling highlights an objective you and nearby teammates still need. It favors the one shared by the most nearby players. This hint leaves the route and map pin alone. Try it solo on an unfinished quest with `/questtriage party live 3`.
+
 Before you leave, the Next card checks consecutive hand-ins at the same stop. If a nearby teammate still needs help, it puts the objective needed by the largest number of nearby teammates first. The number beside each name is how many that player still needs. Hover the card for other objectives. **Continue anyway** skips the reminder for this stop.
 
 Click **Still working** to see remaining counts grouped by objective, three objectives per page. This view includes you and synced teammates, even if they are far away. The labels come from your own quest log. If the labels are unavailable or the objective requirements differ, the panel falls back to player totals. This feature sends no extra messages.
 
-Switching to compact folds party details and returns to the top. Hover the party heading to see player counts and outstanding objectives. Click the heading to reopen just that section. Your expanded panel remembers its own view.
+Compact mode folds the party details into one status line. It shows at most one additional row, prioritizing a hand-in wait, a meeting point, a catch-up step, then coordinated hearthstones. A missing or outdated quest report shows the player's name in amber. Switching to compact returns to the top. Hover the party heading to see player counts and outstanding objectives. Click the heading to reopen just that section. Your expanded panel remembers its own view.
 
 The **?** tooltip and `/questtriage party status` show your session's hand-ins and quest XP while synced, including how many of those quests were still in a teammate's reported log. These totals stay in memory and reset on reload.
 

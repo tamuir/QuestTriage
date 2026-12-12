@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Compact mode tracks current quest progress and keeps your chosen leveling stat when a route estimate is available. A thin gold highlight marks progress and hand-ins. Teal signals full party readiness.
+- Power Leveling highlights objectives you still share with nearby teammates. The folded compact party view prioritizes one coordination action and flags missing reports. No additional party messages are needed.
+- The compass skips repeated rotation updates when the bearing stays the same.
+
 - Open `/qt options` for routing, tips and vendor settings. **Panel** and **Party** now have their own pages. **Party → Start preview** simulates two teammates without changing your sharing preferences.
 
 - The tracker has a dark slate background, clearer section controls and a gold highlight for your current route stop. In Power Leveling, the Next card separates the action from the quest title and shows live walking distance under the compass. Compact mode keeps the destination on the card. Opening the route or a quest section reuses the current plan.
