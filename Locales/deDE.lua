@@ -441,3 +441,5 @@ L["Back"] = "Zurück"
 L["Preview · %s"] = "Vorschau · %s"
 
 L["%d remaining"] = "Noch %d"
+
+L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"] = "Synchron · %d Abgaben · %s Quest-EP · %d auch im Log eines Mitspielers"

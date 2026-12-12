@@ -506,6 +506,8 @@ function QT.PartyCommand(msg)
   end
   if msg=="party stop" then QT.StopPartyDemo(); return end
   if msg=="party status" then
+    local recap=QT.PartyRecap()
+    if recap then print(recap) end
     local members=QT.PartyMembers()
     print("Quest Triage · "..(members and summary(members) or L["No active sync"]).." · "..modes[QT.PartyMode()])
     for _,m in ipairs(members or {}) do

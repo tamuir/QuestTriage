@@ -402,6 +402,29 @@ do
   assert(not a.qt.PartyMembers()[2].active)
 end
 
+-- A local recap counts each hand-in once, even with multiple recipients.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  a.env.time=function() return g.now end
+  a:event("QUEST_TURNED_IN",103,900)
+  assert(not a.qt.PartyRecap())
+  b:report(101,0); c:report(101,1); g:flush()
+  local sent=g.sent
+  a:event("QUEST_TURNED_IN",101,650)
+  a:event("QUEST_TURNED_IN",102,50)
+  local recap=a.qt.PartyRecap()
+  assert(recap:find("2 hand") and recap:find("700 quest XP") and recap:find("1 also"))
+  g.now=g.now+35
+  a:event("QUEST_TURNED_IN",104,200)
+  assert(g.sent==sent and a.qt.PartyRecap()==recap)
+  a:load()
+  assert(not a.qt.PartyRecap())
+end
+
 -- Party quest overview sorts by participation, distinguishes unknown from
 -- missing, and can only share after a separate click on a local quest.
 do

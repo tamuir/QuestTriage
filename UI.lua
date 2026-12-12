@@ -155,6 +155,8 @@ help:SetScript("OnEnter", function(self)
   GameTooltip:AddDoubleLine("/qt reset", L["move the panel back"], 0.4, 1, 0.4, 0.8, 0.8, 0.8)
   GameTooltip:AddDoubleLine("/qt debug", L["details for a bug report"], 0.4, 1, 0.4, 0.8, 0.8, 0.8)
   GameTooltip:AddLine(L["The - button folds the panel to just the Next step."], 0.8, 0.8, 0.8, true)
+  local recap=QT.PartyRecap()
+  if recap then GameTooltip:AddLine(recap,0.55,1,0.89,true) end
   GameTooltip:AddLine(L["Closed it? Bring it back from the minimap's addon menu, /qt, or a key (Options > Keybindings > AddOns)."], 0.8, 0.8, 0.8, true)
   if session.done > 0 then
     GameTooltip:AddLine(" ")
@@ -1596,6 +1598,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     history[arg1] = h
     h.result, h.finished, h.xp = "done", time(), arg2
     session.done = session.done + 1
+    QT.NotePartyHandIn(arg1,arg2)
     requestRender()
   elseif event == "QUEST_REMOVED" then
     tracks[arg1] = nil

@@ -248,6 +248,31 @@ function QT.HasPartyPeer()
   return next(heard)~=nil
 end
 
+-- Only count this player's observed hand-ins while another participant's
+-- report is fresh. The recap never leaves memory or enters party messages.
+local session={done=0,xp=0,shared=0}
+function QT.NotePartyHandIn(id,xp)
+  if not QuestTriageCharDB.sharePlan or QT.partyDemo or issecretvalue(id) or not id then return end
+  local synced,shared=false,false
+  for _,m in ipairs(QT.PartyMembers() or {}) do
+    if m.active then
+      synced=true
+      if QT.PeerProgress(m,id) then shared=true end
+    end
+  end
+  if not synced then return end
+  session.done=session.done+1
+  if shared then session.shared=session.shared+1 end
+  if not issecretvalue(xp) and type(xp)=="number" and xp>0 then session.xp=session.xp+xp end
+end
+
+function QT.PartyRecap()
+  if session.done>0 then
+    return L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"]:format(
+      session.done,QT.Commas(session.xp),session.shared)
+  end
+end
+
 function QT.PartyTravel()
   if QT.PartyMode()=="independent" or not sharing() then return false end
   for _,m in ipairs(QT.PartyMembers() or {}) do
