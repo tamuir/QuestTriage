@@ -306,6 +306,13 @@ local sa2 = QT.BestActions(QT.Triage({ slowQ, other }, player), {}, player, nil,
 assert(sa2[1].text == "Go do Nearby" and sa2[2].sub:find("do something nearby and come back"))
 local slowRows = QT.BuildRows(QT.Triage({ slowQ, other }, player), player, {}, { style = "single" })
 assert(has(slowRows, "Raptor Thieves.*slow"), "the list tags it slow")
+do
+  slowQ.upgrade={name="Boots",change="+3 Strength",slot="feet"}
+  local row=has(QT.BuildRows(QT.Triage({slowQ,other},player),player,{}, {style="single"}),"Raptor Thieves.*slow")
+  assert(row.tags:find("slow.*gear") and row.questName=="[12] Raptor Thieves")
+  assert(row.text==row.questName.."  "..row.tags)
+  slowQ.upgrade=nil
+end
 
 -- Saved for later by the player: stays there until the chosen level, or until brought back.
 local kolkar = q{ title = "Kolkar Leaders", level = 13, questID = 850, deferred = { untilLevel = 13 } }

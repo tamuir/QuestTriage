@@ -459,6 +459,7 @@ local function getRow(i)
   end
   r.text = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontItem")
   r.text:SetJustifyH("LEFT")
+  r.text:SetNonSpaceWrap(true)
   r.sub = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontMeta")
   r.sub:SetJustifyH("LEFT")
   r.list = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontItem")
@@ -466,6 +467,8 @@ local function getRow(i)
   r.list:SetSpacing(2)
   r.right = r:CreateFontString(nil, "OVERLAY", "QuestTriageFontMeta")
   r.right:SetJustifyH("RIGHT")
+  r.right:SetWordWrap(true)
+  r.right:SetNonSpaceWrap(true)
   r.right:SetWidth(RIGHT_W)
   r.right:SetPoint("RIGHT", -2, 0)
   r.bar = CreateFrame("StatusBar", nil, r)
@@ -491,7 +494,7 @@ local function getRow(i)
   return r
 end
 
--- Per style: font, icon size, left inset, gap before the row. Rows are one line except the Next card and notes.
+-- Per style: font, icon size, left inset, gap before the row.
 local STYLE = {
   party = {font="QuestTriageFontItem", x=9, gap=3},
   crew = {font="QuestTriageFontItem", x=10, gap=1},
@@ -577,7 +580,13 @@ local function measureRow(r,s,width,narrow)
   local textWidth=r.rowWidth-r.textSpace
   r.text:SetWidth(textWidth)
   if narrow and not r.wrap then return r.rowHeight end
+  -- Prefer one line, then move the whole tag group below the title.
+  -- The tooltip and quest menu keep the original inline text.
+  if s.tags and r.text:GetUnboundedStringWidth()>textWidth then
+    r.text:SetText(s.questName.."\n"..s.tags)
+  end
   local h=r.text:GetStringHeight()+2*r.inset
+  if s.style=="item" and s.right then h=math.max(h,r.right:GetStringHeight()+2*r.inset) end
   if s.style=="routeMore" then h=h+4 end
   if s.style=="hero" then
     if s.caption then
@@ -647,8 +656,20 @@ local function layout(specs)
   end
   routeWindow = routeOpen and routeMax and routeMax > 0 and { first = routeFirst, max = routeMax } or nil
   local visible = {}
+  -- Align progress bars to the widest visible travel label. Bound the
+  -- column so a long zone name can wrap without squeezing every title.
+  local itemColumn=36
   for _, s in ipairs(specs) do
-    if not (s.step and routeFirst and (s.step < routeFirst or s.step > routeLast)) then visible[#visible + 1] = s end
+    if not (s.step and routeFirst and (s.step < routeFirst or s.step > routeLast)) then
+      visible[#visible+1]=s
+      if s.right then
+        local right=getRow(#visible).right
+        right:SetText(s.right)
+        if s.style=="item" and itemColumn<RIGHT_W then
+          itemColumn=math.min(RIGHT_W,math.max(itemColumn,math.ceil(right:GetUnboundedStringWidth())+2))
+        end
+      end
+    end
   end
   specs = visible
   for i, s in ipairs(specs) do
@@ -681,7 +702,7 @@ local function layout(specs)
     local route = s.style == "routeStop"
     local inset = route and 7 or (isHeader or isForecast or s.style=="party") and 5 or s.style=="crew" and 4 or 2
     local barWidth=s.style=="crew" and (compact and 80 or 94) or BAR_W
-    local column=s.style=="crew" and s.progress and 48 or RIGHT_W
+    local column=s.style=="item" and itemColumn or s.style=="crew" and s.progress and 48 or RIGHT_W
     local rightW = (s.right and column + 8 or 0) + (s.progress and barWidth + 6 or 0) + ((isHero and s.loc) and (s.showRange and 58 or 44) or 0)
     r.text:SetFontObject(st.font)
     local secondary=s.style=="note" or s.style=="zone" or s.style=="routeMore" or s.style=="more" or s.done or s.unavailable
@@ -699,7 +720,7 @@ local function layout(specs)
     r.right:SetWidth(column)
     if s.progress then r.bar:SetSize(barWidth,s.style=="crew" and 6 or 4) end
     r.text:SetJustifyH(s.half and "CENTER" or "LEFT")
-    r.wrap=isHero or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast
+    r.wrap=isHero or s.style=="item" or s.style=="flight" or s.style=="note" or s.style=="alert" or isForecast
     r.text:SetWordWrap(r.wrap)
     r.fullText=s.text
     r.text:SetText(s.headline or s.text)
@@ -780,7 +801,7 @@ local function layout(specs)
       or route and s.current and "gold" or "soft"
     r.right:SetTextColor(unpack(INK[tone]))
     r.right:SetPoint("RIGHT", (route or s.style=="crew" or s.style=="party" or isHeader) and -8 or -4, 0)
-    if s.right then r.right:SetText(s.right); r.right:Show() else r.right:Hide() end
+    r.right:SetShown(not not s.right)
     if s.objectiveProgress then
       r.bar:ClearAllPoints()
       r.bar:SetPoint("BOTTOMLEFT",r,"BOTTOMLEFT",2,0)

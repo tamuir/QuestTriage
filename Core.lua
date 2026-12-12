@@ -1208,9 +1208,10 @@ function QT.BuildRows(buckets, player, power, opts, groups)
       thenLoc, thenTitle = blocker.loc and questLoc, L["Complete %s here"]:format(q.title or L["the quest"])
     end
     local lvl = string.format("[%d]", q.level or 0)
+    local name = (q.color and colored(q.color, lvl) or lvl) .. " " .. (q.title or "?")
     local p = QT.Progress(q)
     return { style = "item", icon = (q.blockers and q.blockers[1]) and "blocker" or nil,
-      text = (q.color and colored(q.color, lvl) or lvl) .. " " .. (q.title or "?") .. (tag ~= "" and ("  " .. tag) or ""),
+      text = tag~="" and name.."  "..tag or name, questName=name, tags=tag~="" and tag or nil,
       right = (q.inArea and not blocker and loc) and L["here"] or QT.Short(loc), progress = (b.id == "now" or b.id == "group") and p > 0 and p or nil,
       kind = "quest", data = q.questID, questID = q.questID, loc = loc, tip = tip, drop = b.id == "drop",
       pin = b.id == "turnin" and "turnin" or blocker and "blocker" or "objective", thenLoc = thenLoc, thenTitle = thenTitle,

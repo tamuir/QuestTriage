@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Quest rows now size the travel column to fit visible labels and wrap long titles and status tags. The party help preview shows a single **Help a teammate** button.
+
 - Compact mode tracks current quest progress and keeps your chosen leveling stat when a route estimate is available. A thin gold highlight marks progress and hand-ins. Teal signals full party readiness.
 - Power Leveling highlights objectives you still share with nearby teammates. The folded compact party view prioritizes one coordination action and flags missing reports. No additional party messages are needed.
 - The compass skips repeated rotation updates when the bearing stays the same.

@@ -23,6 +23,7 @@ local function widget()
     SetHeight=function(self,h) self.height=h end,
     GetFont=function() return "test",12 end, GetFrameLevel=function() return 1 end,
     GetHeight=function() return 800 end, GetStringHeight=function() return 12 end,
+    GetUnboundedStringWidth=function(self) return #self.label*6 end,
     CreateAnimationGroup=function(self)
       local group={plays=0,texture=self,Stop=noop,CreateAnimation=widget}
       function group:Play() self.plays=self.plays+1 end

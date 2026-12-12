@@ -323,6 +323,45 @@ do
   end
 end
 
+-- Use font measurements rather than character counts. In this fixture
+-- the second tag fits until the scrollbar takes its gutter.
+do
+  local height=env.UIParent.GetHeight
+  local quest={style="item",questName="[2] The Balance of Nature",tags="slow gear",right="here",progress=0.4}
+  quest.text=quest.questName.."  "..quest.tags
+  local other={style="item",text="Short",right="<1 min W",progress=0.5}
+  ns.lastSpecs={{style="hero",text="Quest"},quest,other}
+  ns.RefreshPartyRows()
+  local row,second
+  for _,b in ipairs(env.buttons) do
+    if b:IsShown() and b.fullText==quest.text then row=b end
+    if b:IsShown() and b.fullText==other.text then second=b end
+  end
+  assert(row.right.width==second.right.width and row.right.width==50)
+  local measure,lines=row.text.GetUnboundedStringWidth,row.text.GetStringHeight
+  row.text.GetUnboundedStringWidth=function() return 182 end
+  row.text.GetStringHeight=function(self) return self.label:find("\n") and 24 or 12 end
+  ns.RefreshPartyRows()
+  assert(row.text.label==quest.text and row.height==16)
+  env.UIParent.GetHeight=function() return 160 end
+  ns.RefreshPartyRows()
+  assert(row.text.label==quest.questName.."\nslow gear" and row.height==28 and row.bar:IsShown())
+  assert(row.fullText==quest.text and row.right.label=="here")
+  env.UIParent.GetHeight=height
+  ns.RefreshPartyRows()
+  assert(row.text.label==quest.text and row.height==16)
+  other.right="A very long zone name"
+  local rightHeight=second.right.GetStringHeight
+  second.right.GetStringHeight=function() return 24 end
+  ns.RefreshPartyRows()
+  assert(row.right.width==74 and row.height==28 and second.height==28)
+  second.right.GetStringHeight=rightHeight
+  row.text.GetUnboundedStringWidth,row.text.GetStringHeight=measure,lines
+  ns.lastSpecs[2]={style="item",text="New task"}
+  ns.RefreshPartyRows()
+  assert(row.text.label=="New task" and not row.right:IsShown() and not row.bar:IsShown())
+end
+
 -- Opening either the route or a quest section updates the existing panel
 -- immediately, without scheduling a planner pass.
 do
