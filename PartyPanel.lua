@@ -210,6 +210,7 @@ local function readiness(header,quest,me,members,compact)
     add(m.name,p,status)
   end
   if complete then
+    header.readyID,header.allReady=id,ready==#members+1
     header.right=L["%d/%d ready"]:format(ready,#members+1)
   elseif compact and issue then
     tip[#tip+1]=header.text
@@ -289,6 +290,7 @@ local function liveRows(d,quests,plan)
       if progress.ready then ready=ready+1 end
       peers[i]={active=true,online=true,name=names[i],near=true,log={[q.id]=progress}}
     end
+    rows[1].readyID,rows[1].allReady=q.id,ready==d.size
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
     local hint,wait=QT.PartyAdvice(q.id,q.me,peers,q.quest)
     if hint then d.hint=wait and L["Help your party · %s"]:format(hint) or hint end
@@ -557,6 +559,9 @@ function QT.PartyRows(quests,plan,heroID)
       else status=L["Synced"] end
     end
     rows[#rows+1]=memberRow(m.name,p,extra,status)
+  end
+  if q and ready+needed==#members+1 then
+    rows[1].readyID,rows[1].allReady=id,ready==#members+1
   end
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)

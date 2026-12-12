@@ -461,11 +461,15 @@ for size=2,5 do
   hero.questID=111
   qt.RefreshPartyRows()
   assert(hero.partyHint:find("Preview") and hero.partyHint:find("Arwyn") and hero.text=="Real recommendation")
+  local cue=p.env.animations[1]
+  local before=cue.plays
   for i=1,2 do
     local button=qt.lastSpecs[#qt.lastSpecs-1]
     if button.kind=="party" and button.data.op=="credit" then qt.PartyClick(button.data) end
   end
   assert(qt.lastSpecs[2].right==size.."/"..size.." ready")
+  qt.RefreshPartyRows()
+  assert(cue.plays==before+1 and cue.texture.tint[1]==qt.PANEL_INK.mint[1],"one cue on full readiness")
   assert(not q.objectives[1] and other.objectives[1].have==3 and not p.db.sharePlan and g.sent==0)
   qt.lastQuests={other}
   qt.RefreshPartyRows()

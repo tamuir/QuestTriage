@@ -235,12 +235,14 @@ do
   local nav
   for _,w in ipairs(env.frames) do if rawget(w,"distance") then assert(not nav); nav=w end end
   assert(nav,"missing compass")
-  local rotation
-  nav.pointer.SetRotation=function(_,value) rotation=value end
+  local rotation,writes=nil,0
+  nav.pointer.SetRotation=function(_,value) rotation=value; writes=writes+1 end
   panel:OnUpdate(0.25)
   assert(nav:IsShown() and rotation==1 and nav.distance.label=="78 yd" and nav.distance:IsShown())
   ns.RefreshPartyRows()
   assert(nav:IsShown() and nav.distance:IsShown(),"party refresh blinked the compass")
+  for i=1,40 do panel:OnUpdate(0.05) end
+  assert(writes==1,"stationary compass kept writing rotations")
   angle,distance=2,36.8
   panel:OnUpdate(0.05)
   assert(rotation==1.5 and nav.distance.label=="78 yd","distance text should update slower than the pointer")
@@ -291,8 +293,23 @@ do
   ns.lastSpecs[4].folded=false
   ns.RefreshPartyRows()
   assert(header.mark:IsShown() and not header.plus:IsShown())
-  ns.lastSpecs[1].objectiveProgress=0.6
+  local cue=env.animations[1]
+  assert(#env.animations==1)
+  local before=cue.plays
+  local task=ns.lastSpecs[1]
+  task.questID,task.objectiveProgress=101,0.5
   ns.RefreshPartyRows()
+  assert(cue.plays==before)
+  task.objectiveProgress=0.6
+  ns.RefreshPartyRows()
+  ns.RefreshPartyRows()
+  assert(cue.plays==before+1 and cue.texture.tint[1]==ns.PANEL_INK.gold[1])
+  combat=true
+  task.objectiveProgress=0.7
+  ns.RefreshPartyRows()
+  combat=false
+  ns.RefreshPartyRows()
+  assert(cue.plays==before+1,"combat replayed a cue")
   assert(hero.bar:IsShown() and hero.bar.width==hero.width-2 and hero.bar.height==3)
   local height=hero.height
   ns.lastSpecs={{style="hero",text="Travel",sub="Follow the road"}}
@@ -367,4 +384,15 @@ do
     for _,font in ipairs(env.labels) do if font.label==case[2] then found=true end end
     assert(found,"lost selected stat "..case[1])
   end
+end
+
+-- Completing an objective is distinct from the game confirming the hand-in.
+do
+  local cue=env.animations[1]
+  local before=cue.plays
+  ns.NotePartyHandIn=noop
+  panel:OnEvent("QUEST_TURNED_IN",123,250)
+  assert(cue.plays==before+1 and cue.texture.tint[1]==ns.PANEL_INK.gold[1])
+  drain()
+  assert(cue.plays==before+1 and #queue==0)
 end

@@ -917,8 +917,12 @@ frame:SetScript("OnUpdate", function(_, elapsed)
     compass.lastYards=nil
     return
   end
-  compass.pointer:SetRotation(angle-facing)
-  compass:Show()
+  local rotation=angle-facing
+  if rotation~=compass.rotation then
+    compass.pointer:SetRotation(rotation)
+    compass.rotation=rotation
+  end
+  if not compass:IsShown() then compass:Show() end
   if not compass.showRange then return end
   if not yards then
     compass.distance:Hide()
@@ -1055,10 +1059,44 @@ local lastOrigin, lastRefresh, lastGuide
 local perf = {runs=0, last=0, max=0, total=0, targets=0, travel=0}
 local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.After(0, resume) end, 4)
 
+-- A single hairline below the title briefly lights on a confirmed change.
+-- Native alpha animation keeps the text still and needs no update callback.
+local cue=frame:CreateTexture(nil,"ARTWORK")
+cue:SetPoint("TOPLEFT",1,-26)
+cue:SetPoint("TOPRIGHT",-1,-26)
+cue:SetHeight(2)
+cue:SetAlpha(0)
+local pulse=cue:CreateAnimationGroup()
+local fade=pulse:CreateAnimation("Alpha")
+fade:SetFromAlpha(0.85)
+fade:SetToAlpha(0)
+fade:SetDuration(0.55)
+local lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo
+local function signal(ink)
+  if not frame:IsShown() or InCombatLockdown() then return end
+  pulse:Stop()
+  cue:SetColorTexture(ink[1],ink[2],ink[3],1)
+  pulse:Play()
+end
+
+local function feedback(hero,header,demo)
+  local task=hero and hero.questID
+  local progress=hero and hero.objectiveProgress
+  local id=header and header.readyID
+  local ready=header and header.allReady
+  if id and id==lastPartyQuest and demo==lastDemo and lastReady==false and ready then
+    signal(INK.mint)
+  elseif task and task==lastTask and progress and lastProgress and progress>lastProgress then
+    signal(INK.gold)
+  end
+  lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo=task,progress,id,ready,demo
+end
+
 -- Party-only controls should never run the route search or read the quest log again.
 local function insertPartyRows(specs,quests,plan)
   local hero,d=specs[1],QT.partyDemo
   local partyRows=QT.PartyRows(quests,plan,hero and hero.questID)
+  feedback(hero,partyRows and partyRows[1],d)
   if hero and hero.style=="hero" then
     hero.partyHint=partyRows and not d and hero.planned and plan and plan.partyHint or nil
     if partyRows and d and d.live and d.hint and d.id==hero.questID then
@@ -1471,6 +1509,8 @@ end
 
 local ticker
 function QT.SetShown(shown)
+  feedback()
+  pulse:Stop()
   QT.partyDemo=nil
   QuestTriageDB.shown = shown
   if ticker then ticker:Cancel(); ticker = nil end
@@ -1753,6 +1793,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     QT.AnnounceParty()
     partyTimer()
   elseif event == "GROUP_ROSTER_UPDATE" then
+    lastPartyQuest=nil
     if IsInGroup() then QT.StopPartyDemo() end
     QT.PartyRosterChanged()
     partyTimer()
@@ -1804,6 +1845,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     h.result, h.finished, h.xp = "done", time(), arg2
     session.done = session.done + 1
     QT.NotePartyHandIn(arg1,arg2)
+    signal(INK.gold)
     requestRender()
   elseif event == "QUEST_REMOVED" then
     tracks[arg1] = nil
