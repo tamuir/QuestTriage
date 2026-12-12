@@ -54,6 +54,34 @@ local flown=QT.PlanTrips(jobs,origin,travel)
 assert(flown.steps[2].text=="Fly outbound" and flown.seconds<plan.seconds)
 assert(flown.steps[#flown.steps].text=="Hand in","outbound flight does not imply return service")
 
+-- Elwynn to Redridge: approximate the observed times with a line of stops.
+-- The card compares raw rates, even if sticking with a pickup boosts its rank.
+do
+  local function step(id,icon,x,work)
+    local loc=at(x)
+    loc.zone=x>0 and "Redridge Mountains" or "Elwynn Forest"
+    return {icon=icon,loc=loc,work=work,key=icon..id,questID=id,text=icon..id}
+  end
+  local parker={id=244,title="Encroaching Gnolls",xp=290,steps={
+    step(244,"pickup",567,5),step(244,"turnin",1008,6)}}
+  local necklace={id=3741,title="Hilary's Necklace",xp=1350,steps={
+    step(3741,"pickup",1050,5),step(3741,"objective",1260,75),step(3741,"turnin",1043,6)}}
+  local bounty={id=46,title="Bounty on Murlocs",xp=675,steps={
+    step(46,"objective",-400,160),step(46,"turnin",-680,6)}}
+  local trip=assert(QT.PlanTrips({necklace,parker,bounty},origin,travel,"pickup244"))
+  assert(trip.steps[1].questID==244 and trip.seconds==333 and trip.xp==1640)
+  trip.more={seconds=3600,xp=11810,jobs={},steps={}}
+  local me={level=16,zone="Elwynn Forest",xp=1821,xpMax=16000}
+  for _,compact in ipairs({false,true}) do
+    local row=QT.BuildRows(QT.Triage({},me),me,{}, {style="power",plan=trip,compact=compact})[1]
+    assert(row.sub=="Redridge Mountains · 567 yd\n2 quests · 1,640 XP · ~6 min\n~2× XP/min vs Bounty on Murlocs",row.sub)
+    local tip=table.concat(row.tip," ")
+    assert(tip:find("Hilary's Necklace",1,true) and tip:find("295.5 XP/min",1,true))
+  end
+  local single=QT.PowerAction(QT.PlanTrips({parker},origin,travel),me)
+  assert(single.tripSummary:find("1 quest · 290 XP",1,true) and not single.tripSummary:find("vs"))
+end
+
 -- Run through the production catalog reader and card with an empty log and no Questie.
 QuestTriageCharDB={hidden={},deferred={},notOffered={},travel={known={},routes={},times={}}}
 C_QuestLog={GetNumQuestLogEntries=function() return 0,0 end,GetMaxNumQuestsCanAccept=function() return 20 end,
@@ -84,6 +112,53 @@ assert(resumed.steps[1].icon=="turnin" and resumed.steps[1].questID==id)
 local timer={questID=998,title="Timer",level=21,timeLeft=15,loc=camp,objectives={}}
 local timed=QT.BuildRows(QT.Triage({timer},player),player,{}, {style="power",plan=p})[1]
 assert(timed.questID==998)
+
+-- After an Elwynn hand-in, two level 10 quests were grey but still paid
+-- 675 XP each. Use the reported marker distances and simplified return legs.
+do
+  local me={level=16,xp=1821,xpMax=16000,greenRange=5,zone="Elwynn Forest"}
+  local function held(id,yards,need)
+    return {questID=id,title=QT.RouteQuests[id].title,level=10,xp=675,isTrivial=true,
+      loc=at(-yards),objectives={{have=0,need=need}}}
+  end
+  local bounty,manhunt=held(46,419,8),held(147,451,1)
+  local log={bounty,manhunt}
+  local ns=setmetatable({GuideReady=function() return true end},{__index=QT})
+  local positions={["Guard Thomas"]=-385,["Marshal Dughan"]=-1500,["Guard Parker"]=547,
+    ["Deputy Feldon"]=1000,["Redridge Mongrel"]=1450,["Redridge Poacher"]=1440}
+  ns.MapLocation=function(_,_,_,name) assert(positions[name],name); return at(positions[name]) end
+  local loader=assert(loadfile("Planner.lua"))
+  setfenv(loader,setmetatable({UnitRace=function() return "Human","Human",1 end,
+    UnitFactionGroup=function() return "Alliance" end,
+    QuestTriageCharDB={hidden={},deferred={},notOffered={},committed="pickq:244"}},{__index=_G}))
+  loader("QuestTriage",ns)
+  local function route()
+    return assert(ns.BuildPowerPlan(me,QT.Triage(log,me),{{questID=244}},at(0),{speed=7,edges={}}))
+  end
+  assert(#QT.Triage(log,me).now==2,"a grey flag alone should not discard 675 XP")
+  local fresh=route()
+  assert(fresh.steps[1].key=="do:46","keeping the old pickup must not outweigh a faster local trip")
+  assert(fresh.singles[46] and fresh.singles[147] and fresh.singles[244])
+  assert(fresh.singles[46].xp==675 and fresh.singles[46].seconds>200)
+  bounty.secondsLeft=300
+  assert(route().steps[1].key=="pickq:244","a genuinely faster pickup chain can still win")
+  bounty.secondsLeft=nil
+  bounty.objectives[1].have=7
+  local localPlan=route()
+  assert(localPlan.steps[1].key=="do:46" and localPlan.jobs[1].xp==675,"score the live reward and remaining work")
+  bounty.xp,manhunt.xp=70,nil
+  assert(route().steps[1].key=="pickq:244","tiny or unknown rewards stay out of the route")
+  bounty.xp=159
+  assert(QT.Classify(bounty,me)=="drop")
+  bounty.xp=160
+  assert(QT.Classify(bounty,me)=="now")
+  bounty.deferred={untilLevel=17}
+  assert(QT.Classify(bounty,me)=="later")
+  bounty.deferred,bounty.suggestedGroup=nil,3
+  assert(QT.Classify(bounty,me)=="group")
+  bounty.isFailed=true
+  assert(QT.Classify(bounty,me)=="drop")
+end
 
 -- The Barrens screenshot. A banked 3,850 XP can require an intercontinental
 -- delivery. The planner has to beat that complete trip, not its first stop.
@@ -377,6 +452,48 @@ t=t+46
 assert(not flight())
 locked=true
 assert(not QT.PartyCanFly(25,77))
+
+-- Lakeshire can appear as known on the zone map before the character
+-- has spoken to the flight master. No onward flight or quest plan is required.
+do
+  local db={known={[5]=true},routes={}}
+  local node={nodeID=5,isUndiscovered=false}
+  local here=at(110)
+  here.uiMapId=1433
+  local faction="Alliance"
+  local env=setmetatable({
+    QuestTriageCharDB={travel=db}, UnitFactionGroup=function() return faction end,
+    InCombatLockdown=never, UnitOnTaxi=never, GetTaxiMapID=function() return 1433 end,
+    C_TaxiMap={GetTaxiNodesForMap=function() return {node} end,
+      GetAllTaxiNodes=function() return {{nodeID=5,state=Enum.FlightPathState.Current}} end}
+  },{__index=_G})
+  local ns=setmetatable({TransportLocation=function(p)
+    if p[1]==1433 then local loc=at(0); loc.name=p[4]; return loc end
+  end},{__index=QT})
+  local loadTravel=assert(loadfile("Travel.lua"))
+  setfenv(loadTravel,env)
+  loadTravel("QuestTriage",ns)
+  local hint=assert(ns.NearbyFlight(here))
+  assert(hint.text=="Check flights at Lakeshire" and hint.right=="110 yd" and hint.kind=="goto")
+  for _,compact in ipairs({true,false}) do
+    local rows=QT.BuildRows(QT.Triage({},player),player,{}, {compact=compact,flight=hint})
+    assert(rows[1].style=="hero" and rows[2]==hint)
+  end
+  faction="Horde"
+  assert(not ns.NearbyFlight(here))
+  faction="Alliance"
+  here.wx=251
+  assert(not ns.NearbyFlight(here))
+  here.wx=110
+  node.isUndiscovered=true
+  t=t+61
+  assert(ns.NearbyFlight(here).text=="Learn the flight path at Lakeshire")
+  db.routes[2]={[5]=30}
+  assert(not ns.NearbyFlight(here))
+  db.routes[2]=nil
+  ns.NoteTaxiMap()
+  assert(db.known[5] and not ns.NearbyFlight(here))
+end
 
 local island=at(0,3)
 local connect={speed=7,money=50,edges={{from=origin,to=remote,seconds=60,text="Boat"},

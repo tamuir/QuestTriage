@@ -2,6 +2,7 @@
 local _, QT = ...
 local L = QT.L
 local huge = math.huge
+local SWITCH_SECONDS = 8
 local floor, sqrt = math.floor, math.sqrt
 
 function QT.LevelBand(level)
@@ -195,7 +196,11 @@ local function assess(jobs, origin, travel, keep, previous)
     at, cursor[idx] = best.loc, cursor[idx] + 1
   end
   local score = reward / math.max(1, secs)
-  if stages[1] and stages[1].key == keep then score = score * 1.15 end
+  -- Keep close calls stable, but a long bundle should not get minutes of
+  -- free travel just because its first pickup was already on the card.
+  if keep and stages[1] and stages[1].key == keep then
+    score = math.min(score * 1.15, reward / math.max(1, secs - SWITCH_SECONDS))
+  end
   return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used }
 end
 
@@ -264,7 +269,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
     local taken,trips={},{}
     local xp, seconds=0,0
     -- A few yards of movement should not reverse yesterday's equally good choice.
-    local switchCost=committed and first.steps[1].key~=committed and 8 or 0
+    local switchCost=committed and first.steps[1].key~=committed and SWITCH_SECONDS or 0
     local p=first
     while p do
       if search.checkpoint then search.checkpoint() end
@@ -342,7 +347,27 @@ function QT.PlanTrips(jobs, origin, travel, keep)
           ranked[i].jobs[1].steps[1].icon=="pickup" and ranked[j].jobs[1].steps[1].icon=="pickup") then best = plan end
     end
   end
-  if best then best.origin = origin end
+  if best then
+    best.origin, best.keep, best.singles = origin, keep, {}
+    -- Compare a pickup against closer accepted quests using actual trip time,
+    -- without the bonus for staying on the previous step.
+    local first = best.steps[1]
+    local distance = first.icon == "pickup" and QT.LegDistance(origin, first.loc)
+    -- Keep the scores for /qt debug, never the search or its cached routes.
+    for rank, trip in ipairs(ranked) do
+      local job = trip.jobs[1]
+      if distance and distance < huge and job.steps[1].icon ~= "pickup" and job.title then
+        local yards = QT.LegDistance(origin, job.steps[1].loc)
+        local rate = trip.xp / trip.seconds
+        if yards < distance and yards <= QT.PICKUP_RANGE and (not best.nearby or rate > best.nearby.rate) then
+          best.nearby = {title=job.title, rate=rate}
+        end
+      end
+      if job.steps[1].icon ~= "pickup" or rank <= 8 then
+        best.singles[job.id] = {rank=rank, seconds=trip.seconds, xp=trip.xp, score=trip.score}
+      end
+    end
+  end
   return best
 end
 
@@ -722,6 +747,31 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   return plan
 end
 
+-- Only the scored trip belongs on the card. plan.more is a longer forecast.
+local function pickupSummary(plan, loc, tip)
+  local lines = {}
+  if loc and loc.yards then
+    local distance = L["%s yd"]:format(QT.Commas(floor(loc.yards + 0.5)))
+    lines[1] = loc.zone and (loc.zone .. " · " .. distance) or distance
+  end
+  local count = #plan.jobs
+  local quests = count == 1 and L["1 quest"] or L["%d quests"]:format(count)
+  lines[#lines+1] = L["%s · %s XP · ~%d min"]:format(quests, QT.Commas(plan.xp), math.ceil(plan.seconds / 60))
+  for _, job in ipairs(plan.jobs) do
+    if job.id ~= plan.steps[1].questID and job.title then
+      tip[#tip+1] = L["Also on this trip: %s"]:format(job.title)
+    end
+  end
+  local other = plan.nearby
+  local rate = plan.xp / plan.seconds
+  if other and other.rate > 0 and rate >= 1.1 * other.rate then
+    local ratio = ("%.1f"):format(rate / other.rate):gsub("%.0$", "")
+    lines[#lines+1] = L["~%s× XP/min vs %s"]:format(ratio, other.title)
+    tip[#tip+1] = L["This trip: %.1f XP/min · %s alone: %.1f XP/min"]:format(rate*60, other.title, other.rate*60)
+  end
+  return table.concat(lines, "\n")
+end
+
 function QT.PowerAction(plan, player)
   local first = plan.steps[1]
   local lo, hi = QT.LevelBand(player.level)
@@ -746,7 +796,7 @@ function QT.PowerAction(plan, player)
   elseif plan.shortfall and not reason then
     reason=L["%s XP here · %s XP still needed"]:format(QT.Commas(plan.xp),QT.Commas(plan.shortfall))
   end
-  local stepDetail
+  local stepDetail, tripSummary
   if first.icon=="turnin" then
     for _,job in ipairs(plan.jobs) do
       if job.id==first.questID then
@@ -756,10 +806,12 @@ function QT.PowerAction(plan, player)
     end
   elseif first.bagReady then
     stepDetail=L["quest item in bags"]
+  elseif first.icon=="pickup" and plan.singles and not reason then
+    tripSummary=pickupSummary(plan,loc,tip)
   elseif first.travel and not first.reason and plan.steps[2] and plan.steps[2].loc and plan.steps[2].loc.name then
     stepDetail=L["Next: %s"]:format(plan.steps[2].loc.name)
   end
-  return { text=first.text, planned=true, stepDetail=stepDetail, icon=first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
+  return { text=first.text, planned=true, stepDetail=stepDetail, tripSummary=tripSummary, icon=first.icon=="flight" and "flight" or first.travel and "hearth" or first.icon, sub=reason or (plan.steps[2] and plan.steps[2].text) or tip[1],
     loc=loc, kind=loc and "goto" or "quest", data=first.questID, key=first.key, skips=first.icon=="pickup" and {{questID=first.questID,title=QT.RouteQuests[first.questID] and QT.RouteQuests[first.questID].title or first.text}} or nil,
     questID=first.questID, tip=tip }
 end

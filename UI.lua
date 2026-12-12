@@ -360,7 +360,7 @@ local function onRowEnter(row)
     GameTooltip:SetText(row.text:GetText(), 1, 1, 1, 1, true)
     if row.sub:IsShown() then GameTooltip:AddLine(row.sub:GetText(), 0.8, 0.8, 0.8, true) end
     for _, line in ipairs(row.tip or {}) do GameTooltip:AddLine(line, 0.8, 0.8, 0.8, true) end
-    if row.yards then GameTooltip:AddLine(L["%s yd away"]:format(QT.Commas(row.yards)), 0.78, 0.78, 0.78) end
+    if row.yards and not row.tripSummary then GameTooltip:AddLine(L["%s yd away"]:format(QT.Commas(row.yards)), 0.78, 0.78, 0.78) end
   end
   if row.questID and row.kind == "quest" and IsInGroup() and GameTooltip.SetQuestPartyProgress then
     GameTooltip:SetQuestPartyProgress(row.questID, true, true)
@@ -467,6 +467,7 @@ local STYLE = {
   header = { font = "QuestTriageFontHeader", x = 7, gap = 5 },
   zone   = { font = "QuestTriageFontMeta", x = 6, gap = 2 },
   item   = { font = "QuestTriageFontItem", icon = 12, x = 6, gap = 1 },
+  flight = { font = "QuestTriageFontItem", icon = 16, x = 8, gap = 4 },
   alert  = { font = "QuestTriageFontItem", icon = 12, x = 8, gap = 3 },
   more   = { font = "QuestTriageFontMeta", x = 24, gap = 0 },
   routeStop = { font = "QuestTriageFontItem", x = 37, gap = 0 },
@@ -536,7 +537,7 @@ local function layout(specs)
     local r = getRow(i)
     y = y + (i > 1 and st.gap or 0)
     r.kind, r.data, r.tip, r.loc, r.pin = s.kind, s.data, s.tip, s.loc, s.pin or s.icon
-    r.forecast = s.forecast
+    r.forecast, r.tripSummary = s.forecast, s.tripSummary
     r.questID, r.drop, r.yards, r.retry = s.questID, s.drop, s.yards or (s.loc and s.loc.yards), s.retry
     r.pinQuestID, r.thenLoc, r.thenTitle = s.pinQuestID, s.thenLoc, s.thenTitle
     r.saved, r.qlevel, r.hearth, r.skips = s.saved, s.qlevel, s.hearth, s.skips
@@ -545,7 +546,12 @@ local function layout(specs)
     if st.icon then
       r.icon:ClearAllPoints()
       r.icon:SetSize(st.icon, st.icon)
-      r.icon:SetShown(s.icon and setAtlas(r.icon, ICONS[s.icon]) or false)
+      if s.icon=="flight" then
+        r.icon:SetTexture(QT.FLIGHT_TEXTURE)
+        r.icon:Show()
+      else
+        r.icon:SetShown(s.icon and setAtlas(r.icon, ICONS[s.icon]) or false)
+      end
       left = st.x + st.icon + 6
     else
       r.icon:Hide()
@@ -561,7 +567,7 @@ local function layout(specs)
     r.text:ClearAllPoints()
     r.text:SetPoint("TOPLEFT", left, isHero and -7 or -inset)
     r.text:SetWidth(contentWidth - left - rightW - 4)
-    r.text:SetWordWrap(not compact and (isHero or isForecast or s.style == "note" or s.style == "alert"))
+    r.text:SetWordWrap(s.style == "flight" or s.tripSummary ~= nil or not compact and (isHero or isForecast or s.style == "note" or s.style == "alert"))
     r.text:SetText(s.text)
     local h = r.text:GetStringHeight() + 2 * inset
     if s.style == "routeMore" then h = h + 4 end -- the plan card's bottom edge
@@ -570,7 +576,7 @@ local function layout(specs)
       r.sub:ClearAllPoints()
       r.sub:SetPoint("TOPLEFT", r.text, "BOTTOMLEFT", 0, -3)
       r.sub:SetWidth(contentWidth - left - rightW - 4)
-      r.sub:SetWordWrap(not compact)
+      r.sub:SetWordWrap(not compact or s.tripSummary ~= nil)
       r.sub:SetText(s.sub)
       r.sub:Show()
       h = h + r.sub:GetStringHeight() + 3
@@ -637,7 +643,7 @@ local function layout(specs)
     -- The Next card and its route are one card: same gold edge, a slightly deeper ground under the stops.
     local plan = route or s.style == "routeMore"
     r.accent:SetShown(isHero or isForecast or plan)
-    r.bg:SetShown(isHero or isForecast or isHeader or plan)
+    r.bg:SetShown(isHero or isForecast or isHeader or plan or s.style=="flight")
     if plan then
       r.accent:SetColorTexture(1, 0.79, 0.2, 0.95)
       r.bg:SetColorTexture(CARD[1], CARD[2], CARD[3], 0.88)
@@ -662,6 +668,9 @@ local function layout(specs)
       xpTrack:Show()
       r.accent:SetColorTexture(0.48, 0.74, 0.93, 0.95)
       r.bg:SetColorTexture(0.07, 0.12, 0.16, 0.88)
+    elseif s.style=="flight" then
+      r.bg:SetColorTexture(0.04, 0.16, 0.16, 0.85)
+      r.text:SetTextColor(0.55, 1, 0.89)
     elseif isHeader then
       r.bg:SetColorTexture(0.12, 0.12, 0.13, 0.9)
     end
@@ -694,7 +703,7 @@ local function layout(specs)
   end
   content:SetHeight(compact and y or y + 10)
   -- Grow with the content, up to 60% of the screen; scroll after that.
-  frame:SetHeight(compact and 90 or math.min(y + 50, UIParent:GetHeight() * 0.6))
+  frame:SetHeight(compact and math.max(90, y + 40) or math.min(y + 50, UIParent:GetHeight() * 0.6))
 end
 
 -- The wheel over the route moves its window one stop; at either end it scrolls the panel as usual.
@@ -970,6 +979,7 @@ function QT.Render()
     hearth = QT.HearthTip(bind, QT.NearestTownsfolk("Innkeeper"), GetMinimapZoneText(), C_SpellBook.IsSpellKnown)
     if hearth and QuestTriageCharDB.hearthSkip[hearth.hearth] then hearth = nil end
   end
+  local flight = not death and QT.NearbyFlight(lastOrigin)
   local function display(plan, waited)
     -- Check off the stops of the last route that game data now shows done; a new level starts a fresh list.
     local routeDone = QuestTriageCharDB.routeDone
@@ -988,7 +998,7 @@ function QT.Render()
     end
     local specs = QT.BuildRows(buckets, player, power,
       { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
-        committed = QuestTriageCharDB.committed, death = death, hearth = hearth, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
+        committed = QuestTriageCharDB.committed, death = death, hearth = hearth, flight = flight, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
         compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
       pickups and QT.PickupGroups(pickups, player, hidden))
     if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
@@ -1062,11 +1072,40 @@ function QT.Debug()
   table.insert(lines, string.format("Level %d, %s/%s XP | style %s | committed %s%s", player.level, QT.Commas(player.xp),
     QT.Commas(player.xpMax), tostring(QuestTriageDB.opts.style), tostring(QuestTriageCharDB.committed),
     InCombatLockdown() and " | in combat" or ""))
-  table.insert(lines, "Route: " .. QT.RouteOverview(QT.activePlan))
+  local plan = QT.activePlan
+  local function rates(trip)
+    return string.format("%d XP in %.0f s, %.1f XP/min, ranked %.1f",
+      trip.xp, trip.seconds, trip.xp * 60 / math.max(1, trip.seconds), trip.score * 60)
+  end
+  if plan and plan.singles then
+    local ids = {}
+    for _, job in ipairs(plan.jobs) do ids[#ids+1] = tostring(job.id) end
+    table.insert(lines, "Selected trip [" .. table.concat(ids, "+") .. "]: " .. rates(plan)
+      .. " | previous step: " .. tostring(plan.keep or "none"))
+    for _, job in ipairs(plan.jobs) do
+      local single = plan.singles[job.id]
+      if single and job.steps[1].icon == "pickup" then
+        table.insert(lines, "Pickup [" .. job.id .. "] solo #" .. single.rank .. " " .. rates(single))
+      end
+    end
+  end
+  for _,row in ipairs(QT.lastSpecs or {}) do
+    if row.style=="flight" then table.insert(lines, "Flight master: "..row.text.." | "..row.right) end
+  end
+  table.insert(lines, "Route: " .. QT.RouteOverview(plan))
   -- Why a quest is or isn't in the running: its bucket and everything that takes it off the route.
   local function state(q)
     local parts = { "level " .. tostring(q.level), (QT.Classify(q, player)), "XP " .. tostring(q.xp) }
+    local single = plan and plan.singles and plan.singles[q.questID]
+    if single then table.insert(parts, "solo #" .. single.rank .. " " .. rates(single)) end
     if q.slow then table.insert(parts, "slow") end
+    if not q.isComplete then
+      for _, objective in ipairs(q.objectives or {}) do
+        if (objective.need or 0) > 0 then
+          table.insert(parts, string.format("objective %d/%d", objective.have or 0, objective.need))
+        end
+      end
+    end
     if q.secondsLeft then table.insert(parts, string.format("pace %d s left", q.secondsLeft)) end
     if q.deaths then table.insert(parts, string.format("%d deaths at %d", q.deaths.count, q.deaths.level)) end
     if q.helpers then table.insert(parts, "several helper stops, not routed") end
