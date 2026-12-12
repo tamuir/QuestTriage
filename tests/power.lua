@@ -190,6 +190,35 @@ local function replay()
   return assert(QT.BuildPowerPlan(player21,QT.Triage(readyLog,player21),{},camp,{speed=7,edges={}},true))
 end
 local bagged=replay()
+-- Force a frame break on each checkpoint. Compare with the synchronous route
+-- and ensure a stale callback cannot replace a newer result.
+do
+  local queue, now, delivered = {}, 0, 0
+  local runner = QT.NewPlannerRunner(function() return now end, function(fn) queue[#queue+1]=fn end, 4)
+  local function work(checkpoint)
+    local travel={speed=7,edges={},checkpoint=function(phase)
+      now=now+4
+      checkpoint(phase)
+    end}
+    return QT.BuildPowerPlan(player21,QT.Triage(readyLog,player21),{},camp,travel,true)
+  end
+  local function complete(plan, waited)
+    delivered=delivered+1
+    assert(plan.seconds==bagged.seconds and plan.xp==bagged.xp and #plan.steps==#bagged.steps)
+    for i,s in ipairs(plan.steps) do assert(s.text==bagged.steps[i].text) end
+    assert(waited==(runner.slices-1)*16 and runner.last==(runner.slices-1)*4)
+  end
+  runner.start(work, function() error("cancelled plan published") end)
+  runner.start(work, complete)
+  assert(#queue==2 and delivered==0)
+  table.remove(queue,1)()
+  while #queue>0 do
+    now=now+16
+    table.remove(queue,1)()
+  end
+  assert(delivered==1 and runner.cancelled==1 and runner.runs==1 and not runner.active)
+  assert(runner.slices>1 and runner.goal>0 and runner.peakSlice==4)
+end
 assert(bagged.xp==4250 and bagged.steps[1].questID==878)
 local accepted,handed=false,false
 for _,s in ipairs(bagged.steps) do

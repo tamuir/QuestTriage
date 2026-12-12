@@ -847,7 +847,17 @@ local function trackProgress(q, now)
 end
 
 local lastOrigin, lastRefresh, lastGuide
+local perf = {runs=0, last=0, max=0, total=0, targets=0, travel=0}
+local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.After(0, resume) end, 4)
+
 function QT.Render()
+  planner.cancel()
+  local started = debugprofilestop()
+  local function record(waited)
+    local ms = debugprofilestop() - started - (waited or 0)
+    perf.runs, perf.last = perf.runs + 1, ms
+    perf.total, perf.max = perf.total + ms, math.max(perf.max, ms)
+  end
   local player = QT.ReadPlayer()
   local hidden = QuestTriageCharDB.hidden
   local quests = {}
@@ -919,7 +929,7 @@ function QT.Render()
     end
   end
   QT.lastQuests = quests
-  if not frame:IsShown() then return end
+  if not frame:IsShown() then record(); return end
   lastOrigin, lastRefresh = QT.PlayerLocation(), GetTime()
   local power = QT.ReadPower(player.level)
   local pct = player.xpMax and player.xpMax > 0 and math.floor(player.xp / player.xpMax * 100)
@@ -960,67 +970,70 @@ function QT.Render()
     hearth = QT.HearthTip(bind, QT.NearestTownsfolk("Innkeeper"), GetMinimapZoneText(), C_SpellBook.IsSpellKnown)
     if hearth and QuestTriageCharDB.hearthSkip[hearth.hearth] then hearth = nil end
   end
-  local plan
-  local closeToLevel=player.xpMax and player.xpMax>0 and player.xp>=player.xpMax*0.75
-  if (powerMode or ready or closeToLevel) and canLevel and not death and not InCombatLockdown() and not UnitOnTaxi("player") then
-    local origin = lastOrigin
-    if origin then
-      local travel = QT.ReadTravel(origin)
-      plan = QT.BuildPowerPlan(player, buckets, pickups, origin, travel, not powerMode)
-      if plan and not plan.gap then QT.PlanTravelUnlock(plan, origin, travel) end
-      if powerMode then QT.UpdatePartyPlan(plan, quests, travel) end
+  local function display(plan, waited)
+    -- Check off the stops of the last route that game data now shows done; a new level starts a fresh list.
+    local routeDone = QuestTriageCharDB.routeDone
+    if not routeDone or routeDone.level ~= player.level then
+      routeDone = { level = player.level }
+      QuestTriageCharDB.routeDone = routeDone
+    elseif plan and plan ~= QT.activePlan then
+      QT.RecordRouteDone(QT.activePlan, quests, routeDone)
     end
-  elseif (powerMode or ready or closeToLevel) and canLevel and not death then
-    local previous=QT.activePlan
-    if previous and (not previous.gap or (previous.targetLevel==player.level+1 and previous.gap==player.xpMax-player.xp)) then
-      plan=previous
+    if #routeDone ~= (QT.routeDoneCount or 0) then routeOffset = nil end -- a stop done: back to the current one
+    QT.routeDoneCount = #routeDone
+    QT.activePlan = plan
+    if plan and plan.gap then
+      forecast,ready=QT.QuestForecast(buckets,player,false,plan)
+      levelStats[1]=forecast
     end
+    local specs = QT.BuildRows(buckets, player, power,
+      { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
+        committed = QuestTriageCharDB.committed, death = death, hearth = hearth, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
+        compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
+      pickups and QT.PickupGroups(pickups, player, hidden))
+    if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
+      sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
+    end
+    -- Remember the Next step so it stays Next until done (survives death and /reload).
+    if specs[1] and specs[1].key then QuestTriageCharDB.committed = specs[1].key end
+    -- Nothing while Questie is still starting up at login.
+    local guide = QT.GuideState()
+    lastGuide = guide
+    if not powerMode and guide == "missing" and not QuestTriageDB.opts.compact then
+      table.insert(specs, { style = "note", text = L["Quests to pick up need Questie (installed and enabled)."] })
+    elseif not powerMode and guide == "incompatible" and not QuestTriageDB.opts.compact then
+      table.insert(specs, { style = "note", text = L["This Questie version isn't supported: no quests to pick up."] })
+    end
+    QT.lastSpecs = specs
+    layout(specs)
+    record(waited)
   end
-  -- Check off the stops of the last route that game data now shows done; a new level starts a fresh list.
-  local routeDone = QuestTriageCharDB.routeDone
-  if not routeDone or routeDone.level ~= player.level then
-    routeDone = { level = player.level }
-    QuestTriageCharDB.routeDone = routeDone
-  elseif plan and plan ~= QT.activePlan then
-    QT.RecordRouteDone(QT.activePlan, quests, routeDone)
-  end
-  if #routeDone ~= (QT.routeDoneCount or 0) then routeOffset = nil end -- a stop done: back to the current one
-  QT.routeDoneCount = #routeDone
-  QT.activePlan = plan
-  if plan and plan.gap then
-    forecast,ready=QT.QuestForecast(buckets,player,false,plan)
-    levelStats[1]=forecast
-  end
-  local specs = QT.BuildRows(buckets, player, power,
-    { expanded = QuestTriageDB.expanded, style = QuestTriageDB.opts.style, timedFirst = QuestTriageDB.opts.timedFirst,
-      committed = QuestTriageCharDB.committed, death = death, hearth = hearth, fight = QT.ReadTarget(), manaPct = QT.ReadManaPct(),
-      compact = QuestTriageDB.opts.compact, canLevel = canLevel, plan = plan, routeDone = routeDone },
-    pickups and QT.PickupGroups(pickups, player, hidden))
-  if QuestTriageDB.opts.compact and specs[1] and specs[1].planned and plan.gap then
-    sub:SetText(L["Level %d in ~%d min"]:format(plan.targetLevel or player.level+1,math.ceil(plan.seconds/60)))
-  end
-  -- Remember the Next step so it stays Next until done (survives death and /reload).
-  if specs[1] and specs[1].key then QuestTriageCharDB.committed = specs[1].key end
-  -- Nothing while Questie is still starting up at login.
-  local guide = QT.GuideState()
-  lastGuide = guide
-  if not powerMode and guide == "missing" and not QuestTriageDB.opts.compact then
-    table.insert(specs, { style = "note", text = L["Quests to pick up need Questie (installed and enabled)."] })
-  elseif not powerMode and guide == "incompatible" and not QuestTriageDB.opts.compact then
-    table.insert(specs, { style = "note", text = L["This Questie version isn't supported: no quests to pick up."] })
-  end
-  QT.lastSpecs = specs
-  layout(specs)
-end
 
--- Time full refreshes for /qt debug.
-local perf = { runs = 0, last = 0, max = 0, total = 0 }
-local render = QT.Render
-function QT.Render()
-  local t = debugprofilestop()
-  render()
-  t = debugprofilestop() - t
-  perf.runs, perf.last, perf.total, perf.max = perf.runs + 1, t, perf.total + t, math.max(perf.max, t)
+  local closeToLevel = player.xpMax and player.xpMax > 0 and player.xp >= player.xpMax * 0.75
+  if (powerMode or ready or closeToLevel) and canLevel and not death then
+    if InCombatLockdown() or UnitOnTaxi("player") then
+      local previous = QT.activePlan
+      if previous and (not previous.gap or (previous.targetLevel == player.level+1 and previous.gap == player.xpMax-player.xp)) then
+        return display(previous)
+      end
+    elseif lastOrigin then
+      local origin = lastOrigin
+      local before = debugprofilestop()
+      local travel = QT.ReadTravel(origin)
+      perf.travel = debugprofilestop() - before
+      return planner.start(function(checkpoint)
+        travel.checkpoint = checkpoint
+        return QT.BuildPowerPlan(player, buckets, pickups, origin, travel, not powerMode)
+      end, function(plan, waited)
+        travel.checkpoint = nil
+        if not frame:IsShown() or InCombatLockdown() or UnitOnTaxi("player") then return end
+        if plan and not plan.gap then QT.PlanTravelUnlock(plan, origin, travel) end
+        if powerMode then QT.UpdatePartyPlan(plan, quests, travel) end
+        display(plan, waited)
+      end)
+    end
+  end
+  display(nil)
 end
 
 -- /qt debug: everything behind the arrows and pins, in a copy window and in SavedVariables (QuestTriageCharDB.debug)
@@ -1033,7 +1046,8 @@ local function fmtLoc(loc)
 end
 
 function QT.Debug()
-  QT.Render()
+  -- Inspect the last refresh without starting or cancelling a search.
+  if not QT.lastQuests then QT.Render() end
   local lines = { "Quest Triage debug " .. date("%Y-%m-%d %H:%M:%S") }
   local mapID = C_Map.GetBestMapForUnit("player")
   local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
@@ -1094,8 +1108,12 @@ function QT.Debug()
   local meta = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
   table.insert(lines, 2, "Quest Triage " .. (meta("QuestTriage", "Version") or "?")
     .. ", Questie " .. (meta("Questie", "Version") or "not loaded") .. " (" .. QT.GuideState() .. ")")
-  table.insert(lines, 3, string.format("Refresh: last %.1f ms, average %.1f ms, slowest %.1f ms (%d runs)",
+  table.insert(lines, 3, string.format("Refresh (active time): last %.1f ms, average %.1f ms, slowest %.1f ms (%d runs)",
     perf.last, perf.total / math.max(1, perf.runs), perf.max, perf.runs))
+  table.insert(lines, 4, string.format("ReadTravel: %.1f ms | BuildPowerPlan: last %.1f ms, average %.1f ms, slowest %.1f ms (%d runs) | PlanToLevel: %.1f ms",
+    perf.travel, planner.last or 0, planner.total / math.max(1, planner.runs), planner.max, planner.runs, planner.goal or 0))
+  table.insert(lines, 5, string.format("Planner: %d slices last run, slowest slice %.1f ms, %d cancelled%s | Target changes without replanning: %d",
+    planner.slices or 0, planner.peakSlice, planner.cancelled, planner.active and ", running" or "", perf.targets))
   QuestTriageCharDB.debug = lines -- also kept in SavedVariables (written on /reload)
   QT.ShowCopyWindow("Quest Triage debug", table.concat(lines, "\n"))
 end
@@ -1143,7 +1161,7 @@ end
 -- replan after 100 yards. A slower refresh keeps timers, cooldowns and party data current.
 local pending = false
 local function panelTick()
-  if pending then return end
+  if pending or planner.active then return end
   QT.CheckArrival()
   local age = GetTime() - lastRefresh
   local sharing = QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid()
@@ -1169,6 +1187,7 @@ function QT.SetShown(shown)
     QT.Render()
     ticker = C_Timer.NewTicker(2, panelTick)
   else
+    planner.cancel()
     frame:Hide()
   end
 end
@@ -1270,6 +1289,7 @@ end
 -- Re-render at most twice a second; QUEST_LOG_UPDATE and BAG_UPDATE_DELAYED fire a lot.
 -- Runs even while hidden so the advice history stays complete.
 local function requestRender()
+  planner.cancel()
   if pending or not QuestTriageCharDB then return end
   pending = true
   C_Timer.After(0.5, function() pending = false; QT.Render() end)
@@ -1359,7 +1379,17 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
   elseif event == "PLAYER_DEAD" then
     recordDeath()
     requestRender()
+  elseif event == "PLAYER_TARGET_CHANGED" then
+    perf.targets = perf.targets + 1
+    local rows = QT.lastSpecs
+    if not pending and frame:IsShown() and rows and rows.fightIndex and not QuestTriageDB.opts.compact
+        and not InCombatLockdown()
+        and QT.UpdateFightRow(rows, QT.ReadTarget(), UnitLevel("player"), QT.ReadManaPct()) then
+      layout(rows)
+    end
   elseif event == "PLAYER_REGEN_DISABLED" then
+    planner.cancel()
+    if QT.lastSpecs and QT.UpdateFightRow(QT.lastSpecs, nil) then layout(QT.lastSpecs) end
     setFaded(true)
   elseif event == "PLAYER_REGEN_ENABLED" then
     setFaded(false)
@@ -1394,6 +1424,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     QT.ClearLocations(true)
     requestRender()
   elseif event == "PLAYER_LEVEL_UP" then
+    planner.cancel()
     QuestTriageCharDB.levels[arg1] = time()
     QuestTriageCharDB.notOffered = {} -- a new level can unlock them: trust Questie again until the giver says no
     -- UnitLevel is not updated yet when this fires; wait a moment.
@@ -1424,7 +1455,6 @@ SlashCmdList.QUESTTRIAGE = function(msg)
   if msg == "power" then
     QuestTriageDB.opts.style = "power"
     QT.SetShown(true)
-    QT.Render()
     print("|cffffd100Quest Triage:|r " .. L["Power Leveling"])
   elseif msg == "route" then
     QT.ShowCopyWindow(L["Power Leveling"], QT.RouteOverview(QT.activePlan))
