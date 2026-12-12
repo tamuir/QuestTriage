@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+- Switching compact mode resets scrolling and immediately redraws the current route. Party details fold when you switch to compact. Expand them separately with the party heading.
+- Hover the folded party heading for objective counts. Readiness appears only when everyone reports the current quest.
+- The help tooltip and `/questtriage party status` include your hand-ins and quest XP earned while synced. These totals reset on reload.
+
 - Try `/questtriage party live 3` while solo to see simulated teammates react to real objective progress. The regular Next card keeps your route and labels preview advice.
 - Compare party quests with `/questtriage party quests`. Shared quests appear first. Inspect a quest before offering it manually.
 - Power Leveling estimates nearby group rewards and remaining work separately from your personal XP. The Next card can suggest helping before departing for a hand-in.
-
 - Added opt-in party progress, per-objective counts, manual quest sharing and help reminders for nearby teammates. Previous sharing users must opt in again.
 - Choose Level together, Follow leader or Independent. Power Leveling can favor nearby shared quests without forcing a distant leader stop.
 - Preview two to five players solo with `/questtriage party demo 3`. Explore ten scenarios under the normal Next card or use `/questtriage party stop` to exit.
