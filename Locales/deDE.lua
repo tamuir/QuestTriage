@@ -443,3 +443,7 @@ L["Preview · %s"] = "Vorschau · %s"
 L["%d remaining"] = "Noch %d"
 
 L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"] = "Synchron · %d Abgaben · %s Quest-EP · %d auch im Log eines Mitspielers"
+
+L["Shared objective"] = "Gemeinsames Ziel"
+L["Click to mark this location on your map and minimap."] = "Klicken, um den Ort auf der Karte und Minikarte zu markieren."
+L["Meet at %s"] = "Treffpunkt · %s"

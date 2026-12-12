@@ -46,3 +46,13 @@ button:OnUpdate(0.1)
 assert(button.enabled and button.alpha==1)
 button:OnClick("RightButton")
 assert(not ns.PinInfo())
+
+-- A manually requested meeting uses the existing addon pins only.
+env.C_Map.CanSetUserWaypointOnMap=function() return true end
+env.C_Map.SetUserWaypoint=function() error("overwrote the native waypoint") end
+env.C_SuperTrack={SetSuperTrackedUserWaypoint=function() error("changed tracking") end}
+local point={id=101}
+assert(ns.SetWaypoint(loc,{icon="group",quiet=true,meeting=point}))
+assert(ns.PinInfo().meeting==point and world[#world]==button and mini[#mini]==mini[2])
+button:OnClick("RightButton")
+assert(not ns.PinInfo())

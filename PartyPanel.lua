@@ -327,6 +327,27 @@ local function overview(rows,log,members)
   return rows
 end
 
+local function meetingRow(rows,point)
+  local spot=point.spot
+  local tip={point.title,point.ready and L["Everyone is ready."] or L["Shared objective"],
+    L["Click to mark this location on your map and minimap."]}
+  action(rows,L["Meet at %s"]:format(spot[4]),"meet",point,tip)
+end
+
+local function pinMeeting(point)
+  local now=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers())
+  if not now or now.id~=point.id or now.spot~=point.spot then
+    QT.RefreshPartyRows()
+    return
+  end
+  local spot=now.spot
+  local loc=QT.MapLocation(spot[1],spot[2]/100,spot[3]/100,spot[4])
+  if not loc or not QT.SetWaypoint(loc,{icon="group",meeting=now,
+      title=L["Meet at %s"]:format(spot[4]),lines={now.title}}) then
+    print("|cffffd100Quest Triage:|r "..L["Can't place a map pin there (dungeon or other continent)."])
+  end
+end
+
 function QT.PartyRows(quests,plan)
   local d=QT.partyDemo
   if d and d.live then
@@ -351,7 +372,8 @@ function QT.PartyRows(quests,plan)
   local mode=QT.PartyMode()
   if not d then
     -- Keep routine progress to a single line. Reopen for a new coordination issue.
-    local attention=waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
+    local meeting=QT.MeetingPoint(quests,members)
+    local attention=meeting or waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
     for _,m in ipairs(members) do
       if focus and m.log and not m.log[focus] then attention=true end
       if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
@@ -372,6 +394,10 @@ function QT.PartyRows(quests,plan)
         end
       end
       return rows
+    end
+    if meeting and not page then
+      meetingRow(rows,meeting)
+      focus=meeting.id
     end
     if active==0 then
       action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
@@ -474,6 +500,7 @@ function QT.PartyClick(data)
     end
     QT.RefreshPartyRows()
     return
+  elseif op=="meet" then return pinMeeting(id)
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
   elseif op=="cancelCatch" then QT.catchTarget=nil
   elseif op=="fold" then

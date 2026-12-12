@@ -5,6 +5,18 @@ local peers, lastSent, lastHello = {}, -10, -5
 local replies, retryHello = {}, false
 local skipped, lastRequest, lastResponse, leavePending
 local heard, dirty, roster = {}, true, {}
+local nextPinCheck=0
+local function checkMeetingPin(force)
+  local pin=QT.PinInfo and QT.PinInfo()
+  if not pin or not pin.meeting or InCombatLockdown() then return end
+  if not force and GetTime()<nextPinCheck then return end
+  nextPinCheck=GetTime()+3
+  local current=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers())
+  if not current or current.id~=pin.meeting.id or current.spot~=pin.meeting.spot then
+    QT.ClearWaypoint()
+  end
+end
+
 local lastBind,bindSent
 local reportedFocus,reportedAt
 local function restricted()
@@ -17,6 +29,7 @@ end
 function QT.ResetPartyPlan()
   peers, heard, lastSent, skipped = {}, {}, -10, nil
   QT.ResetPartyView()
+  checkMeetingPin(true)
   QT.catchTarget,QT.catchUp=nil,nil
   lastBind,bindSent=nil,nil
   reportedFocus,reportedAt=nil,nil
@@ -97,10 +110,12 @@ function QT.PartyRosterChanged()
   for key in pairs(members) do if not roster[key] then joined=true end end
   roster=members
   if QT.catchTarget and QT.PartyFocus()~=QT.catchTarget then QT.catchTarget,QT.catchUp=nil,nil end
+  checkMeetingPin(true)
   if joined then QT.AnnounceParty() end
 end
 
 function QT.RetryPartyHello()
+  checkMeetingPin(false)
   if retryHello then QT.AnnounceParty() end
   if leavePending and not restricted() and IsInGroup() and not IsInRaid() then
     C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")

@@ -534,6 +534,43 @@ for size=2,5 do
   assert(not leader.qt.MeetingPoint(log,leader.qt.PartyMembers()))
 end
 
+-- The suggestion never places a marker until the player asks. Check live
+-- state again on click and remove only this temporary marker when regrouped.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=b.qt
+  local camp={1429,48,36,"Orchard"}
+  qt.RouteQuests[101]={title="Pests",camps={camp},finish={1429,40,30,"Town"}}
+  qt.lastQuests={{questID=101,title="Pests",objectives={{have=1,need=5}}}}
+  local pin,cleared=nil,0
+  qt.PinInfo=function() return pin end
+  qt.ClearWaypoint=function() pin=nil; cleared=cleared+1 end
+  qt.MapLocation=function(map,x,y,name)
+    assert(map==1429 and x==0.48 and y==0.36 and name=="Orchard")
+    return {uiMapId=map,x=x*100,y=y*100}
+  end
+  qt.SetWaypoint=function(loc,info) pin=info; return true end
+  a:report(101,3); g:flush()
+  a.far=true
+  local sent=g.sent
+  local rows=qt.PartyRows(qt.lastQuests)
+  local meet=rows[2].data
+  assert(meet.op=="meet" and not pin)
+  b.combat=true; qt.PartyClick(meet); b.combat=false
+  assert(not pin)
+  a.far=false; qt.PartyClick(meet)
+  assert(not pin,"stale action pinned a meeting")
+  a.far=true; qt.PartyClick(meet)
+  assert(pin and pin.meeting and pin.title:find("Orchard") and g.sent==sent)
+  a.far=false; qt.RetryPartyHello()
+  assert(not pin and cleared==1)
+  pin={icon="objective"}
+  g.now=g.now+4; qt.RetryPartyHello()
+  assert(pin and cleared==1,"cleared an unrelated quest pin")
+end
+
 -- The Next card must intercept travel before a shared hand-in. Solo,
 -- independent and out-of-range players must not be held.
 do

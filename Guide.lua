@@ -718,7 +718,7 @@ function QT.SetWaypoint(loc, info)
   local after = info and info.after
   if after and not (after.loc and after.loc.uiMapId and after.loc.x) then after = nil end
   pinInfo = { loc = loc, icon = info and info.icon, title = info and info.title or loc.name or L["Waypoint"],
-    lines = info and info.lines, questID = info and info.questID, after = after }
+    lines = info and info.lines, questID = info and info.questID, after = after, meeting = info and info.meeting }
   if after then
     thenMap = thenMap or makePin(18, true, true)
     thenMini = thenMini or makePin(16, true)
@@ -740,7 +740,8 @@ function QT.SetWaypoint(loc, info)
   end
   pins:AddWorldMapIconMap("QuestTriage", mapPin, loc.uiMapId, loc.x / 100, loc.y / 100, HBD_PINS_WORLDMAP_SHOW_CONTINENT)
   pins:AddMinimapIconMap("QuestTriage", miniPin, loc.uiMapId, loc.x / 100, loc.y / 100, true, true)
-  if C_Map.CanSetUserWaypointOnMap(loc.uiMapId) then
+  -- A temporary meeting pin must not take over the player’s tracked destination.
+  if not pinInfo.meeting and C_Map.CanSetUserWaypointOnMap(loc.uiMapId) then
     C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(loc.uiMapId, loc.x / 100, loc.y / 100))
     C_SuperTrack.SetSuperTrackedUserWaypoint(true)
     nativeSet = { m = loc.uiMapId, x = loc.x / 100, y = loc.y / 100 }
