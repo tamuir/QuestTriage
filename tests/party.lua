@@ -370,6 +370,38 @@ do
   b.db.partyMode="leader"
   assert(pick().seconds==plan.seconds)
 end
+-- The Next card must intercept travel before a shared hand-in. Solo,
+-- independent and out-of-range players must not be held.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local function plan(ready)
+    local log={{questID=101,title="Wolves",isComplete=ready,objectives={{have=ready and 5 or 4,need=5}}}}
+    local p={jobs={{id=101}},steps={{text="Fly to town",travel=true},
+      {questID=101,icon=ready and "turnin" or "objective",text="Wolves"}}}
+    a.qt.UpdatePartyPlan(p,log,a.qt.ReadTravel(at(0)))
+    return p,a.qt.PartyRows(log,p)
+  end
+  b:report(101,2); g:flush()
+  local p,rows=plan(true)
+  assert(p.steps[1].key=="wait:101" and p.partyHint=="Then · Fly to town")
+  assert(rows[2].data.op=="skip")
+  a.db.partyMode="independent"
+  assert(not plan(true).partyHint and plan(true).steps[1].travel)
+  a.db.partyMode="together"
+  b.far=true
+  assert(not plan(true).partyHint)
+  b.far=false
+  g.now=g.now+11
+  b:report(101,0); g:flush()
+  p,rows=plan(true)
+  assert(p.steps[1].travel and p.partyHint=="Everyone is ready." and #rows==1)
+  assert(plan(false).partyHint:find("1 left"))
+  g.now=g.now+31
+  assert(not plan(false).partyHint)
+end
+
 -- Equal rewards can imply very different completion times for the group.
 do
   local g=party(3)

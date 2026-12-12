@@ -146,11 +146,19 @@ function QT.PartyRows(quests,plan)
   local focus=first and first.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
   local mode=QT.PartyMode()
   if not d then
-    action(rows,(folded and "[+] " or "[-] ")..modes[mode],"fold",nil,
+    -- Keep routine progress to a single line. Reopen for a new coordination issue.
+    local attention=waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
+    for _,m in ipairs(members) do
+      if focus and m.log and not m.log[focus] then attention=true end
+      if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
+    end
+    local closed=folded
+    if closed==nil then closed=not attention end
+    action(rows,(closed and "[+] " or "[-] ")..modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right="header",label
     if waiting then action(rows,L["Continue anyway"],"skip",focus) end
-    if folded then return rows end
+    if closed then return rows end
     if active==0 then
       action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
       return rows
@@ -247,7 +255,7 @@ function QT.PartyClick(data)
     return
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
   elseif op=="cancelCatch" then QT.catchTarget=nil
-  elseif op=="fold" then folded=not folded
+  elseif op=="fold" then folded=id
   elseif op=="skip" then QT.SkipPartyWait(id)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then QT.ResyncParty()

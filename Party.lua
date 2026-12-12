@@ -315,6 +315,34 @@ function QT.PeerProgress(m,id)
   if m.id==id and m.left and m.left>=0 then return {left=m.left,ready=m.left==0,counts={}} end
 end
 
+-- Shared by the real planner and the isolated preview. Only confirmed nearby
+-- participants can hold a hand-in. A missing report is never a ready vote.
+function QT.PartyAdvice(id,me,members)
+  local pending,near,ready={},0,0
+  if not id or not me then return end
+  for _,m in ipairs(members) do
+    local p=m.active and QT.PeerProgress(m,id)
+    if p then
+      if p.ready then ready=ready+1 end
+      if m.near then
+        near=near+1
+        if not p.ready then
+          pending[#pending+1]=m.name:match("^[^-]+").." ("..p.left..")"
+        end
+      end
+    end
+  end
+  if me.ready and #pending>0 then
+    return L["Remaining · %s"]:format(table.concat(pending,", ")),true
+  end
+  if #members>0 and ready==#members then
+    if me.ready then return L["Everyone is ready."] end
+    if near>0 then return L["Your party is ready · %d left for you"]:format(me.left) end
+  elseif near>0 and not me.ready then
+    return L["Working together · %d nearby"]:format(near)
+  end
+end
+
 function QT.SkipPartyWait(id)
   skipped=id
 end
@@ -348,29 +376,29 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if travel.catchUp and travel.catchUp.target==QT.PartyFocus() then QT.catchUp=travel.catchUp end
   if not (plan and plan.catchingUp and QT.catchUp) then QT.catchTarget=nil end
   local first=plan and plan.steps[1]
-  local id=first and first.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
-  local left=-1
-  for _,q in ipairs(quests) do
-    if q.questID==id then left=QT.PartyProgress(q).left; break end
-  end
-  if skipped~=id then skipped=nil end
-  if id and left==0 and first and first.icon=="turnin" and skipped~=id and QT.PartyMode()~="independent" then
-    local names={}
-    for _,m in ipairs(QT.PartyMembers()) do
-      local p=QT.PeerProgress(m,id)
-      if p and p.left>0 and m.near then
-        names[#names+1]=m.name:match("^[^-]+").." ("..p.left..")"
-      end
+  -- A flight or other travel leg may appear before the hand-in.
+  local task=first
+  if first and first.travel then
+    for _,step in ipairs(plan.steps) do
+      if not step.travel then task=step; break end
     end
-    if #names>0 then
-      local title=QT.RouteQuests[id] and QT.RouteQuests[id].title
-      if not title then
-        for _,q in ipairs(quests) do if q.questID==id then title=q.title; break end end
-      end
-      title=title or first.text
+  end
+  local id=task and task.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
+  local me,title
+  for _,q in ipairs(quests) do
+    if q.questID==id then me,title=QT.PartyProgress(q),q.title; break end
+  end
+  local left=me and me.left or -1
+  if skipped~=id then skipped=nil end
+  if me and task and skipped~=id and QT.PartyMode()~="independent" then
+    local hint,wait=QT.PartyAdvice(id,me,QT.PartyMembers())
+    if wait and task.icon=="turnin" then
+      title=title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
       table.insert(plan.steps,1,{text=L["Help your party · %s"]:format(title),
-        key="wait:"..id,work=0,icon="group",questID=id,
-        reason=L["Remaining · %s"]:format(table.concat(names,", "))})
+        key="wait:"..id,work=0,icon="group",questID=id,reason=hint})
+      plan.partyHint=L["Then · %s"]:format(first.text)
+    else
+      plan.partyHint=hint
     end
   end
   if not next(heard) or GetTime()-lastSent<10 then return end

@@ -594,11 +594,13 @@ local function layout(specs)
       r.sub:Hide()
     end
     -- The Next card's checklist: every objective, done ones checked.
-    if isHero and s.checklist then
+    if isHero and (s.checklist or s.partyHint) then
       r.list:ClearAllPoints()
       r.list:SetPoint("TOPLEFT", r.sub:IsShown() and r.sub or r.text, "BOTTOMLEFT", 0, -4)
       r.list:SetWidth(contentWidth - left - rightW - 4)
-      r.list:SetText(table.concat(s.checklist, "\n"))
+      local lines=s.checklist and table.concat(s.checklist, "\n")
+      if s.partyHint then lines=(lines and lines.."\n" or "").."|cff84e5cb"..s.partyHint.."|r" end
+      r.list:SetText(lines)
       r.list:Show()
       h = h + r.list:GetStringHeight() + 4
     else
@@ -886,6 +888,9 @@ local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.A
 -- Party-only controls should never run the route search or read the quest log again.
 local function insertPartyRows(specs,quests,plan)
   local partyRows=QT.PartyRows(quests,plan)
+  if specs[1] and specs[1].planned then
+    specs[1].partyHint=partyRows and not QT.partyDemo and plan and plan.partyHint or nil
+  end
   if not partyRows then return end
   local at=math.min(2,#specs+1)
   while specs[at] and (specs[at].style=="routeStop" or specs[at].style=="routeMore") do at=at+1 end
