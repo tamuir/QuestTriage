@@ -19,7 +19,7 @@ Works **with or without Questie**: a bundled catalog of 970 quests (levels 1–6
 - **Stays on track.** It sticks with the quest you're doing and finishes what you started instead of jumping around.
 - **Timed quests first.** Need for a Cure and other quests with a timer jump to the top, with the minutes left. Prefer them only near the end, or never? It's a setting.
 - **Plans your travel.** Boats, zeppelins, the tram, portals, flight paths you know (and ones worth learning on the way), your hearthstone and class teleports, all in one route. Flight times are measured from your own flights.
-- **Level with friends.** When another party member uses Quest Triage, you are asked once whether to plan together (also in the options, or `/qt party on`). Then your group lines up on the leader's quest, stays on an objective someone still needs, and shares flights everyone can take.
+- **Level with friends.** In the 0.6.5 beta, Quest Triage asks once per character whether to plan together when it detects another user in the party. On 0.6.4, use `/qt party on`. Then your group lines up on the leader's quest, stays on an objective someone still needs, and shares flights everyone can take.
 
 ![The Next card in a quest hub: Hand in Raptor Thieves to Gazrog, 2 more to do here](https://raw.githubusercontent.com/tamuir/QuestTriage/main/docs/images/batch-hub.jpg)
 
@@ -89,7 +89,7 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route` | Show each stop, its quest rewards and the XP left to level |
 | `/qt route bands` | Browse catalog zones for your race and faction by level band |
 | `/qt route 21` | Preview up to three trips for that level from your current position |
-| `/qt party on` or `/qt party off` | Turn party planning on or off for this character (same as the option) |
+| `/qt party on` or `/qt party off` | Turn party planning on or off for this character |
 | `/qt stats` | Your leveling stats: XP per hour (session and recent), time to level, how fast objective credits come in |
 | `/qt unhide` | Bring back hidden and skipped quests and items |
 | `/qt reset` | Move the panel back to its starting spot |
@@ -110,7 +110,7 @@ WoW: Forever. Other versions aren't tested yet.
 Power Leveling plans trips from your position, quest progress and available travel. It checks the next objective and hand-in as well as the pickup. Learn a suggested flight path by speaking to the flight master. The planner can use that flight once the game confirms the connection and fare.
 
 **Does it collect any data?**
-Leveling history and flight measurements stay in your character's SavedVariables. In a party, the addon sends a short hello so other Quest Triage users are asked whether to plan together (not after you answer No). If you enable party planning, the addon sends your current quest ID, remaining credits and affordable flight connections to your party through the game's addon channel.
+Leveling history and flight measurements stay in your character's SavedVariables. The 0.6.5 beta exchanges a short greeting and acknowledgement with other addon users in the party. Answering No stops discovery on that character. If you enable party planning, the addon sends your current quest ID, remaining credits and affordable flight connections to your party through the game's addon channel.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.
