@@ -288,6 +288,71 @@ do
   checkHub(55,3,"Alliance",4301,87492,4289) -- Un'Goro
 end
 
+-- Questie-only contacts with generated IDs and map positions. Vary character
+-- and map independently of quest data so a named-zone special case cannot pass.
+do
+  local race,side,hub,far
+  local ns=setmetatable({RouteQuests={},GuideReady=function() return true end,
+    QuestFinisher=function() return hub end,
+    PickupItinerary=function(p) p.finish,p.camps=hub,{far} end},{__index=QT})
+  local db={hidden={},deferred={},notOffered={}}
+  local loader=assert(loadfile("Planner.lua"))
+  setfenv(loader,setmetatable({UnitRace=function() return nil,nil,race end,
+    UnitFactionGroup=function() return side end,QuestTriageCharDB=db},{__index=_G}))
+  loader("QuestTriage",ns)
+  local sides={[1]="Alliance",[2]="Horde",[3]="Alliance",[4]="Alliance",[5]="Horde",
+    [6]="Horde",[7]="Alliance",[8]="Horde",[33]="Alliance",[34]="Horde"}
+  local maps={}
+  for level=1,59 do
+    local band=level<=10 and 1 or math.floor((level-1)/5)
+    local region=QT.RouteRegions[band]
+    for r,faction in pairs(sides) do
+      race,side=r,faction
+      local map=region[1+(r+level)%#region]
+      maps[map]=true
+      local function point(x,name)
+        local p=at(x,map)
+        p.name,p.x,p.uiMapId,p.yards=name,32+x/50,map,math.abs(x)
+        return p
+      end
+      local id,xp=800000+level*100+r,100*level
+      local me={level=level,xp=0,xpMax=2*xp}
+      local start,near=point(0,"Start"),point(80+level,"Target")
+      hub,far=point(3,"Quest giver"),point(390+r,"Distant target")
+      local held={questID=id,title="Hunt",level=level,loc=near,inArea=true,
+        objectives={{have=1,need=4}},xp=xp}
+      local offer={questID=id+50,title="Collect",level=level,giver=point(3,hub.name),xp=xp}
+      -- Simulate stale offers alongside the live quests. Race, faction,
+      -- and level restrictions must still apply before building a job.
+      local factionCode=side:sub(1,1)
+      local raceMask=2^(race-1)
+      local restricted={min=level,level=level,races=raceMask,faction=factionCode}
+      assert(ns.RouteEligible(restricted,level,race,factionCode,never))
+      ns.RouteQuests={
+        [1]={min=level,level=level,races=raceMask,faction=factionCode=="A" and "H" or "A"},
+        [2]={min=level,level=level,races=raceMask*2,faction=factionCode},
+        [3]={min=level+1,level=level+1,races=raceMask,faction=factionCode},
+      }
+      local offers={offer,{questID=1},{questID=2},{questID=3}}
+      local buckets=QT.Triage({held},me)
+      local function plan()
+        return assert(ns.BuildPowerPlan(me,buckets,offers,start,{speed=7,edges={}}))
+      end
+      local p=plan()
+      assert(p.steps[1].questID==offer.questID and p.steps[1].icon=="pickup")
+      assert(p.steps[2].loc==near and p.steps[3].loc==far and #p.steps==5 and p.xp==2*xp)
+      assert(#ns.RouteRows(p,level)==4)
+      -- Only the giver changes. Two NPCs at the same coordinates are distinct.
+      offer.giver=point(3,"Other giver")
+      local separate=plan()
+      assert(separate.steps[1].loc==near and separate.xp==xp)
+    end
+  end
+  for _,region in ipairs(QT.RouteRegions) do
+    for _,map in ipairs(region) do assert(maps[map],"untested map "..map) end
+  end
+end
+
 -- After an Elwynn hand-in, two level 10 quests were grey but still paid
 -- 675 XP each. Use the reported marker distances and simplified return legs.
 do
