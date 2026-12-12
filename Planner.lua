@@ -216,6 +216,39 @@ local function assess(jobs, origin, travel, keep, previous)
     groupXP=extra>0 and reward+extra or nil, groupSeconds=extra>0 and secs+delay or nil }
 end
 
+local function sameStop(a,b)
+  if not (a and b) then return false end
+  if a == b then return true end
+  return a.uiMapId and a.uiMapId == b.uiMapId and a.name and a.name == b.name
+    and a.x and b.x and a.y and b.y and math.abs(a.x-b.x)<0.05 and math.abs(a.y-b.y)<0.05
+end
+
+-- When both trips are needed, try one walk back to the same NPC. Only
+-- combine independent, single-objective jobs with at most one pickup here.
+local function sharedReturn(a,b,origin,search,keep)
+  local x,y=a.steps,b.steps
+  if #x==3 then x,y=y,x end
+  if #x~=2 or (#y~=2 and #y~=3) or x[1].icon~="objective" or y[#y-1].icon~="objective"
+      or x[2].icon~="turnin" or y[#y].icon~="turnin" or not sameStop(x[2].loc,y[#y].loc) then return end
+  local steps,at={},origin
+  if #y==3 then
+    if y[1].icon~="pickup" or not sameStop(y[1].loc,x[2].loc)
+        or QT.LegDistance(origin,y[1].loc)>12 then return end
+    steps[1],at=y[1],y[1].loc
+  end
+  local first,second=x[1],y[#y-1]
+  local d1,d2=QT.LegDistance(at,first.loc),QT.LegDistance(at,second.loc)
+  if math.max(d1,d2)>QT.PICKUP_RANGE then return end
+  if d2<d1 then first,second=second,first end
+  steps[#steps+1]=first
+  steps[#steps+1]=second
+  steps[#steps+1]=x[2]
+  steps[#steps+1]=y[#y]
+  local pair=assess({{xp=a.xp+b.xp,steps=steps,partyXP=(a.partyXP or 0)+(b.partyXP or 0),
+    partyDelay=(a.partyDelay or 0)+(b.partyDelay or 0)}},origin,search,keep)
+  if pair then pair.jobs={a,b}; return pair end
+end
+
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
 -- Try several first stops, plus ready-only and shared-objective alternatives. Each
 -- continuation starts where the previous hand-in ended, with its remaining travel budget.
@@ -323,6 +356,8 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed)
       if a.xp<gap and b.xp<gap and not (travel.freeSlots==1 and a.steps[1].icon=="pickup" and b.steps[1].icon=="pickup") then
         local pair=assess({a,b},origin,search)
         if pair then finish(pair) end
+        local shared=sharedReturn(a,b,origin,search)
+        if shared then finish(shared) end
       end
     end
   end
@@ -383,8 +418,8 @@ function QT.PlanTrips(jobs, origin, travel, keep)
   return best
 end
 
--- Display only: keep adding the best XP-per-minute trip from where the last one ends, so the
--- expanded panel shows the road to the next level. The first trip, and so the next step, is unchanged.
+-- Extend the forecast from each hand-in. Only the first two independent
+-- trips can become one scored trip, and only if that saves time.
 function QT.ExtendRoute(plan, jobs, travel, gap)
   if not plan.at then return end
   local search, taken, pool = network(travel), {}, {}
@@ -397,22 +432,33 @@ function QT.ExtendRoute(plan, jobs, travel, gap)
   local more = {steps={}, jobs={}, seconds=0, xp=0, gap=gap}
   local at, used, xp = plan.at, plan.used, plan.xp
   -- Cap the greedy search at 12 trips to bound the work per refresh.
-  for _ = 1, 12 do
+  for round = 1, 12 do
     if xp >= gap then break end
-    local best
-    for _, job in ipairs(pool) do
+    local best,independent
+    for index, job in ipairs(pool) do
       if not taken[job.id] then
         local trip = assess({job}, at, search, nil, used)
         if trip and (not best or trip.score > best.score or (trip.score == best.score and job.id < best.jobs[1].id)) then
-          best = trip
+          best,independent = trip,index<=#jobs
         end
       end
     end
     if not best then break end
-    for _, s in ipairs(best.steps) do more.steps[#more.steps+1] = s end
-    for _, job in ipairs(best.jobs) do more.jobs[#more.jobs+1] = job; take(job) end
-    more.seconds, more.xp, xp = more.seconds + best.seconds, more.xp + best.xp, xp + best.xp
-    at, used = best.at, best.used
+    local joined=round==1 and independent and #plan.jobs==1
+      and sharedReturn(plan.jobs[1],best.jobs[1],plan.origin,search,plan.keep)
+    if joined and joined.seconds<plan.seconds+best.seconds then
+      for k,v in pairs(joined) do plan[k]=v end
+      plan.nearby=nil
+      if plan.shortfall then plan.shortfall=math.max(0,gap-plan.xp) end
+      plan.more=more -- retain the forecast threshold even if this pair reaches it
+      take(best.jobs[1])
+      at,used,xp=plan.at,plan.used,plan.xp
+    else
+      for _, s in ipairs(best.steps) do more.steps[#more.steps+1] = s end
+      for _, job in ipairs(best.jobs) do more.jobs[#more.jobs+1] = job; take(job) end
+      more.seconds, more.xp, xp = more.seconds + best.seconds, more.xp + best.xp, xp + best.xp
+      at, used = best.at, best.used
+    end
   end
   if more.steps[1] then plan.more = more end
 end
@@ -431,13 +477,6 @@ local function stopLabel(loc)
   if loc.zone then parts[#parts+1] = loc.zone end
   if loc.x and loc.y then parts[#parts+1] = ("%.1f, %.1f"):format(loc.x,loc.y) end
   if #parts > 0 then return table.concat(parts," · ") end
-end
-
-local function sameStop(a,b)
-  if not (a and b) then return false end
-  if a == b then return true end
-  return a.uiMapId and a.uiMapId == b.uiMapId and a.name and a.name == b.name
-    and a.x and b.x and a.y and b.y and math.abs(a.x-b.x)<0.05 and math.abs(a.y-b.y)<0.05
 end
 
 local DIM = "|cffaaaaaa"

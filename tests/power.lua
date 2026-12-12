@@ -122,7 +122,8 @@ do
   local function point(x,name,dir)
     local p=at(x)
     p.uiMapId,p.zone,p.name,p.yards,p.dir=1438,me.zone,name,math.abs(x),dir
-    p.x=57.8+x/50
+    if name=="Gnarlpine Totem" then p.wx,p.wy=-188,207 end
+    p.x=57.8+p.wx/50
     return p
   end
   local start=point(0,"Shadowglen")
@@ -154,7 +155,42 @@ do
   ns.QuestFinisher=function() return point(-4,"Tarindrella") end
   local live=ns.BuildPowerPlan(me,QT.Triage({other},me),nil,start,{speed=7,edges={}})
   assert(live.steps[1].loc==grell and ns.PowerAction(live,me).tripSummary:find("78 yd SW"))
-  -- End Shadowglen fixture.
+  local offers={{questID=97977,title="Nature's Call",level=3,giver=point(-4,"Tarindrella")}}
+  local together=route(offers)
+  assert(together.steps[1].key=="pickq:97977","pick up the offered quest before leaving Tarindrella")
+  assert(together.steps[2].key=="do:459" and together.steps[3].key=="do:97977",#together.steps.." steps, "..together.steps[2].key)
+  assert(#together.steps==5 and together.xp==500 and #together.jobs==2)
+  local totem=together.steps[3].loc
+  local separate=plan.seconds+101+2*QT.LegDistance(totem,together.steps[1].loc)/7
+  assert(together.seconds<separate,"unnecessary return to the giver")
+  local stops=ns.RouteRows(together,1)
+  assert(#stops==4 and stops[4].xp==500 and #stops[4].checks==2)
+  assert(ns.PowerAction(together,me).tripSummary:find("500 XP"))
+  slots=0
+  assert(route(offers).steps[1].key=="do:459","no empty quest slot")
+  slots=18
+  db.hidden[97977]=true
+  assert(route(offers).steps[1].key=="do:459","hidden pickup")
+  db.hidden[97977]=nil
+  db.notOffered[97977]=true
+  assert(route(offers).steps[1].key=="do:459","NPC did not offer the pickup")
+  db.notOffered[97977]=nil
+  start=point(-65,"Shadowglen")
+  assert(route(offers).steps[1].key=="do:459","do not double back to the giver")
+  start=point(0,"Shadowglen")
+  log[3]={questID=97977,title="Nature's Call",level=3,xp=250,loc=point(-310,"Gnarlpine Totem"),
+    objectives={{have=0,need=1}}}
+  local accepted=route()
+  assert(accepted.steps[1].key=="do:459" and accepted.steps[2].key=="do:97977" and accepted.xp==500)
+  me.xp=300
+  local nearLevel=route()
+  assert(nearLevel.gap==100 and #nearLevel.jobs==1,"do not delay an earlier level")
+  me.xp=40
+  local goal=ns.PlanToLevel(accepted.jobs,start,{speed=7,edges={}},360)
+  assert(#goal.jobs==2 and goal.steps[2].icon=="objective" and goal.seconds==accepted.seconds)
+  log[1].isComplete=true
+  log[1].loc=point(-4,"Tarindrella")
+  assert(route().steps[1].key=="end:459","a ready hand-in stays first")
 end
 
 -- After an Elwynn hand-in, two level 10 quests were grey but still paid
