@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Party quests** now lets you catch up with any teammate in **Level together**. Preview the next reachable prerequisite and its estimated time and XP. Quest IDs distinguish steps with matching names. Practice solo with `/questtriage party demo 3 10`.
+- Catch-up compares travel, objective work and hand-in time when choosing between prerequisites. Abandoning the active step or losing the last current report for the target ends a manual catch-up route.
 - In **Level together**, open **Party quests** to prioritize a reachable shared quest or route to its pickup. **Resume automatic route** cancels the choice. Try the controls solo with `/questtriage party demo 3 11`.
 - Party quest tooltips show who is routing to each quest and explain known pickup blockers on your character. Quest names are resolved locally.
 

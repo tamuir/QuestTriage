@@ -148,6 +148,10 @@ The **?** tooltip and `/questtriage party status` show your session's hand-ins a
 
 The choice temporarily overrides automatic trip ranking, including the search for the fastest level. It applies to your own route. Teammates using **Follow leader** can still follow your recommendation if you're the leader. Choose **Resume automatic route** to cancel. The priority also ends on hand-in, loss of the shared quest or route, leaving Level together, closing the tracker or reloading. Try the controls solo with `/questtriage party demo 3 11`.
 
+**Catch up with a teammate.** If someone is further along a known quest chain, select their quest in **Party quests**. When the planner finds a reachable prerequisite, the preview shows **First finish** and the quest name. If two steps have the same name, look for the quest IDs. Hover **Start catch-up** for the time and XP of the next step only. Click it to follow the chain as each step becomes available. The planner compares travel, objective work and hand-in time when there are several ways to proceed.
+
+Use **Resume automatic route** to stop. The planner also returns to normal if you abandon the active prerequisite or nobody is still reporting the target quest. To practice solo, run `/questtriage party demo 3 10`, choose **Start catch-up**, then try **Stop catch-up** or **Practice hand-in**. This only changes the preview.
+
 Closing the panel keeps objective progress in sync and withdraws your current route and flight suggestions. Combat, raids and chat restrictions pause outgoing updates. After a reload or a blocked sharing request, the addon requests fresh progress when messaging is available. Once a teammate turns sharing off and the stop signal arrives, late quest and route updates from that teammate are ignored until sharing resumes or they leave the party.
 
 If discovery succeeds but the first sharing request goes unanswered, Quest Triage retries once. A greeting alone never starts quest sharing. If a confirmed teammate's first report goes missing or a log arrives in pieces, the addon can request a replacement. The panel uses the last complete log for up to 50 seconds from receipt. Use `/questtriage party resync` to request an update manually.
@@ -156,7 +160,7 @@ The addon sends at most one quest-log page per second. Repeated requests during 
 
 The visible tracker checks every two seconds for changes in range, connection and travel confirmations. A stale or unknown player cannot hold your route. Coordinated flights require recent confirmation from active participants. Enable **Coordinate hearthstones** separately to share your innkeeper ID and hearthstone cooldown during group planning. A shared hearth requires recent ready confirmations for the same inn from every active participant. Personal teleports stay out of shared routes.
 
-When a leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or nearby prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
+When the leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or the quickest reachable prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
 
 **Regrouping.** When WoW reports a synced player out of range, the party panel can offer **Meet at…**. The leader's current quest must be in the bundled catalog and shared by the active participants. The suggestion uses a single known objective location, or the hand-in once everyone is ready. If there are several possible objective locations, the addon waits for a clear destination. Independent mode skips regrouping.
 
