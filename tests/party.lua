@@ -863,6 +863,61 @@ for size=2,5 do
   assert(not leader.qt.MeetingPoint(log,leader.qt.PartyMembers()))
 end
 
+-- Everyone can choose the same quest even without any route broadcasts.
+-- Each participant needs a current log. A route alone cannot stand in for it.
+for size=2,5 do
+  local g=party(size)
+  local camp,npc={1429,41,42,"Camp"},{1429,45,46,"Town"}
+  g:roster()
+  for _,p in ipairs(g.members) do
+    p:answer(true)
+    p.far=true
+    p.qt.RouteQuests[104]={title="Hunt",camps={camp},finish=npc}
+    p.qt.lastQuests={{questID=104,title="Hunt",isComplete=p~=g.leader}}
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p.qt.PartyTick() end
+  g:flush()
+  local before=g.sent
+  for _,p in ipairs(g.members) do
+    local qt=p.qt
+    local members=qt.PartyMembers()
+    local function point() return qt.MeetingPoint(qt.lastQuests,members,104) end
+    assert(not qt.MeetingPoint(qt.lastQuests,members),"silently switched meeting quests")
+    assert(point() and point().spot==camp and point().chosenID==104)
+    qt.RouteQuests[104].camps[2]=npc
+    assert(not point(),"ambiguous camp")
+    qt.RouteQuests[104].camps[2]=nil
+    p.db.hidden[104]=true
+    assert(not point())
+    p.db.hidden[104]=nil
+    qt.lastQuests[1].isFailed=true
+    assert(not point())
+    qt.lastQuests[1].isFailed=nil
+    p.db.partyMode="leader"
+    assert(not point())
+    p.db.partyMode="together"
+    local first=members[1]
+    first.log={}
+    assert(not point(),"missing quest in a shared log")
+    first.log,first.id,first.left=nil,104,1
+    assert(not point(),"route report used in place of quest log")
+    first.id,first.active=nil,nil
+    assert(not point(),"expired participant ignored")
+  end
+  assert(g.sent==before)
+  g.now=g.now+4
+  g.leader.qt.lastQuests[1].isComplete=true
+  g.leader.qt.PartyLogChanged()
+  g.leader.qt.PartyTick(); g:flush()
+  for _,p in ipairs(g.members) do
+    local qt=p.qt
+    assert(qt.MeetingPoint(qt.lastQuests,qt.PartyMembers(),104).spot==npc)
+  end
+  g.now=g.now+51
+  assert(not g.leader.qt.MeetingPoint(g.leader.qt.lastQuests,g.leader.qt.PartyMembers(),104))
+end
+
 -- The suggestion never places a marker until the player asks. Check live
 -- state again on click and remove only this temporary marker when regrouped.
 do

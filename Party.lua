@@ -12,7 +12,7 @@ local function checkMeetingPin(force)
   if not pin or not pin.meeting or InCombatLockdown() then return end
   if not force and GetTime()<nextPinCheck then return end
   nextPinCheck=GetTime()+3
-  local current=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers())
+  local current=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers(),pin.meeting.chosenID)
   if not current or current.id~=pin.meeting.id or current.spot~=pin.meeting.spot then
     QT.ClearWaypoint()
   end
@@ -337,7 +337,7 @@ function QT.PartyMembers(remember)
     local peer=peers[key]
     local online,near,log,id,inn,route=presence(unit,peer,now)
     local leader=UnitIsGroupLeader(unit)
-    local m={name=key or unit,online=online,leader=not issecretvalue(leader) and leader,near=near}
+    local m={name=key or unit,online=online,participating=heard[key],leader=not issecretvalue(leader) and leader,near=near}
     if remember and peer then
       local view=peer.display or {}
       view.online,view.near,view.log,view.id,view.inn=online,near,log~=nil,id,inn
@@ -528,17 +528,25 @@ end
 
 -- Derive a common landmark from the same focus and quest reports on each
 -- client. Do not send positions or infer which of several camps is in use.
-function QT.MeetingPoint(quests,members)
-  if QT.partyDemo or not members or QT.PartyMode()=="independent" then return end
-  local separated,focus=false,nil
+function QT.MeetingPoint(quests,members,chosenID)
+  local mode=QT.PartyMode()
+  if QT.partyDemo or not members or mode=="independent" then return end
+  if chosenID and mode~="together" then return end
+  local separated,focus=false,chosenID
   for _,m in ipairs(members) do
+    -- A deliberate choice can differ from everyone's active route. Require
+    -- full reports from all participants, even if one has just gone stale.
+    if chosenID and (m.participating or m.active) and not m.log then return end
     if m.active and m.near==false then separated=true end
-    if m.leader and m.active then focus=m.id end
+    if not chosenID and m.leader and m.active then focus=m.id end
   end
   if not separated then return end
-  local leader=UnitIsGroupLeader("player")
-  if issecretvalue(leader) then return end
-  if leader and reportedAt and GetTime()-reportedAt<30 then focus=reportedFocus end
+  if not chosenID then
+    local leader=UnitIsGroupLeader("player")
+    if issecretvalue(leader) then return end
+    if leader and reportedAt and GetTime()-reportedAt<30 then focus=reportedFocus end
+  end
+  if QuestTriageCharDB.hidden[focus] then return end
   local catalog=focus and QT.RouteQuests[focus]
   if not catalog then return end
   local mine
@@ -558,7 +566,7 @@ function QT.MeetingPoint(quests,members)
   if ready then spot=catalog.finish
   elseif catalog.camps and #catalog.camps==1 then spot=catalog.camps[1] end
   if not spot or not spot[4] then return end
-  return {id=focus,spot=spot,title=mine.title or catalog.title,ready=ready}
+  return {id=focus,chosenID=chosenID,spot=spot,title=mine.title or catalog.title,ready=ready}
 end
 
 -- Match numeric reports to this client's quest text only when every
