@@ -1077,6 +1077,7 @@ local function trackProgress(q, now)
 end
 
 local lastOrigin, lastRefresh, lastGuide
+local partyDirty,partyQueued
 local perf = {runs=0, last=0, max=0, total=0, targets=0, travel=0}
 local planner = QT.NewPlannerRunner(debugprofilestop, function(resume) C_Timer.After(0, resume) end, 4)
 
@@ -1163,6 +1164,7 @@ function QT.StopPartyDemo()
 end
 
 function QT.Render()
+  partyDirty=false
   planner.cancel()
   local started = debugprofilestop()
   local function record(waited)
@@ -1518,6 +1520,7 @@ local function panelTick()
   local age = GetTime() - lastRefresh
   local sharing = QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid()
   if age >= (sharing and 10 or 30) or (sharing and QT.PartyStateChanged())
+      or (partyDirty and not partyQueued and not InCombatLockdown())
       or (lastGuide == "loading" and QT.GuideState() ~= lastGuide) then
     QT.Render()
     return
@@ -1732,14 +1735,19 @@ local function partyTimer()
     partyTicker=nil
   end
 end
-local partyDirty
+-- Coalesce bursts. A normal render also consumes the update. If the
+-- planner is busy, panelTick picks it up without cancelling the search.
 function QT.RequestPartyRefresh()
   partyTimer()
-  if partyDirty or not frame:IsShown() then return end
+  if not frame:IsShown() then return end
   partyDirty=true
+  if partyQueued then return end
+  partyQueued=true
   C_Timer.After(1,function()
-    partyDirty=nil
-    if frame:IsShown() and not planner.active and not pending and not InCombatLockdown() then QT.Render() end
+    partyQueued=false
+    if partyDirty and frame:IsShown() and not planner.active and not pending and not InCombatLockdown() then
+      QT.Render()
+    end
   end)
 end
 

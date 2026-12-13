@@ -127,6 +127,28 @@ do
   assert(checks==3 and runs==before+1)
 end
 
+-- A burst of peer reports can race a yielding search. Keep one pending
+-- refresh until the search finishes. A normal intervening render covers it.
+do
+  local before=runs
+  ns.PartyTimerNeeded=noop
+  ns.Render()
+  assert(#queue==1)
+  for i=1,8 do ns.RequestPartyRefresh() end
+  assert(#queue==2,"one party burst scheduled several renders")
+  table.remove(queue,2)() -- party callback while the planner is suspended
+  drain()
+  now=now+2000
+  panelTick(); drain()
+  assert(runs==before+2,"party update lost while planner was busy")
+  ns.RequestPartyRefresh()
+  ns.Render()
+  drain()
+  now=now+2000
+  panelTick(); drain()
+  assert(runs==before+3,"replanned twice for the same update")
+end
+
 -- Exercise the actual +/- button, including a change during a yielded plan.
 local toggle
 for _,button in ipairs(env.buttons) do if button.label=="+" then toggle=button end end
