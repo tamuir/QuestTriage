@@ -324,9 +324,15 @@ local function liveRows(d,quests,plan)
   return rows
 end
 
+local function questLabel(title,id,ambiguous)
+  return ambiguous and ("#"..id.." · "..title) or title
+end
+
 local function priorityTip(choice)
-  local tip={choice.title}
-  if choice.step then tip[2]=L["First finish %s"]:format(choice.step.title) end
+  local step=choice.step
+  local same=step and step.title==choice.title
+  local tip={questLabel(choice.title,choice.id,same)}
+  if step then tip[2]=L["First finish %s"]:format(questLabel(step.title,step.id,same)) end
   return tip
 end
 
@@ -348,7 +354,7 @@ end
 local function pickupHint(id,choice)
   local step=choice and choice.step
   if step and (not step.pickup or not QT.PartyPickupBlocker(step.id)) then
-    return choice,L["First finish %s"]:format(step.title)
+    return choice,priorityTip(choice)[2]
   end
   local blocker=QT.PartyPickupBlocker(id)
   if blocker or step then return nil,blocker end
@@ -358,12 +364,13 @@ end
 -- Build this index only while the player is inspecting the overview.
 -- A missing entry is not proof that a quest can be shared or accepted.
 local function overview(rows,log,members)
-  local index,entries={},{}
+  local index,entries,titles={},{},{}
   local function add(id,title)
     if index[id] then return index[id] end
     local catalog=QT.RouteQuests[id]
     local option=QT.partyChoices and QT.partyChoices[id]
     local entry={id=id,title=title or (option and option.title) or (catalog and catalog.title) or ("#"..id),players=0,ready=0,tip={}}
+    titles[entry.title]=(titles[entry.title] or 0)+1
     index[id]=entry
     entries[#entries+1]=entry
     return entry
@@ -398,11 +405,22 @@ local function overview(rows,log,members)
   local pages=math.max(1,math.ceil(#entries/4))
   page=math.min(page,pages)
   rows[#rows+1]={style="zone",text=L["Party quests"],right=page.."/"..pages}
-  for i=(page-1)*4+1,math.min(page*4,#entries) do
+  local first,last=(page-1)*4+1,math.min(page*4,#entries)
+  for i=first,last do
+    local q=entries[i]
+    if not q.mine and q.title=="#"..q.id then
+      local title=QT.PartyQuestTitle(q.id)
+      if title and title~=q.title then
+        q.title=title
+        titles[title]=(titles[title] or 0)+1
+      end
+    end
+  end
+  for i=first,last do
     local q=entries[i]
     local choice=QT.PartyChoice(q.id,members)
+    local label=questLabel(q.title,q.id,titles[q.title]>1 or (choice and choice.step and choice.step.title==q.title))
     if not q.mine then
-      if q.title=="#"..q.id then q.title=QT.PartyQuestTitle(q.id) or q.title end
       local hint
       choice,hint=pickupHint(q.id,choice)
       q.tip[#q.tip+1]=hint or L["Not in your visible log"]
@@ -413,9 +431,9 @@ local function overview(rows,log,members)
     end
     if choice and not QT.partyPriority then q.tip[#q.tip+1]=L["Click to review this route."] end
     if q.mine or (choice and choice.pickup and not QT.partyPriority) then
-      action(rows,q.title,"inspect",q.id,q.tip)
+      action(rows,label,"inspect",q.id,q.tip)
     else
-      rows[#rows+1]={style="crew",text=q.title,tip=q.tip}
+      rows[#rows+1]={style="crew",text=label,tip=q.tip}
     end
     rows[#rows].right=L["%d/%d ready"]:format(q.ready,q.players)
   end
@@ -577,8 +595,7 @@ function QT.PartyRows(quests,plan,heroID)
   local choice=not d and not waiting and not QT.partyPriority and selected and QT.PartyChoice(selected,members)
   local pickup=choice or (not d and not selected and not waiting and QT.partyPriority)
   if pickup and pickup.pickup and not byID[pickup.id] and pickupHint(pickup.id,pickup) then
-    rows[#rows+1]={style="note",text=pickup.title}
-    if pickup.step then rows[#rows+1]={style="note",text=L["First finish %s"]:format(pickup.step.title)} end
+    for _,line in ipairs(priorityTip(pickup)) do rows[#rows+1]={style="note",text=line} end
     rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
     for _,m in ipairs(members) do
       local p=m.log and m.log[pickup.id]

@@ -1624,6 +1624,51 @@ do
   assert(plan().jobs[1].id==200 and not qt.partyPriority)
 end
 
+-- Real chains can reuse the same title at every stage. The overview and
+-- the preview must distinguish the player's step from the teammate's.
+do
+  local catalog={}
+  assert(loadfile("RouteCatalog.lua"))("QuestTriage",catalog)
+  for _,case in ipairs({
+    {456,457,2,4,"Alliance"}, {458,459,2,4,"Alliance"},
+    {12,14,15,1,"Alliance"}, {790,804,5,2,"Horde"}, {788,789,2,2,"Horde"},
+  }) do
+    local from,target,level,race,faction=unpack(case)
+    local g=party(2)
+    local a,b=unpack(g.members)
+    g:roster(); a:answer(true); b:answer(true); g:flush()
+    local qt=a.qt
+    qt.RouteQuests=catalog.RouteQuests
+    qt.MapLocation=function(_,x) return at(x*1000) end
+    a.env.UnitLevel=function() return level end
+    a.env.UnitFactionGroup=function() return faction end
+    a.env.UnitRace=function() return "Player","Player",race end
+    a.env.C_QuestLog.GetLogIndexForQuestID=function(id) if id==from then return 1 end end
+    a.env.C_QuestLog.IsQuestFlaggedCompleted=function() return false end
+    local current=qt.RouteQuests[from]
+    local log={{questID=from,title=current.title,level=current.level,xp=current.xp,isComplete=true,loc=at(200)}}
+    b.qt.lastQuests={{questID=target}}
+    b.qt.PartyTick(); g:flush()
+    local me={level=level}
+    local travel=qt.ReadTravel(at(0))
+    local plan=qt.BuildPowerPlan(me,qt.Triage(log,me),{},at(0),travel)
+    qt.UpdatePartyPlan(plan,log,travel)
+    local choice=qt.PartyChoice(target,qt.PartyMembers())
+    assert(choice and choice.step.id==from,"missing catalog prerequisite for "..target)
+    qt.PartyClick({op="fold",value=false})
+    qt.PartyClick({op="overview",value=1})
+    local rows=qt.PartyRows(log,plan)
+    assert(rows[3].text~=rows[4].text,"ambiguous party quest names")
+    qt.PartyClick(rows[4].data)
+    rows=qt.PartyRows(log,plan)
+    if current.title==qt.RouteQuests[target].title then
+      assert(rows[2].text:find("#"..target) and rows[3].text:find("#"..from))
+    else
+      assert(rows[2].text==qt.RouteQuests[target].title and not rows[3].text:find("#"))
+    end
+  end
+end
+
 -- The sender continues its sequence across /reload, including rollover.
 do
   local g=party(2)
