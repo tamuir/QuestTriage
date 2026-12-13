@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Pick up here** highlights quests the current NPC offers that nearby teammates already have. Hover to see who has each quest. Practice solo with `/questtriage party demo 3 14`.
+- Picking up several quests keeps their manual share reminders in order. A double-click can no longer offer the next quest by accident.
 - In **Level together**, the Next card checks who still needs help before you leave a recently completed objective for another trip. Try **Help a teammate** and **Continue anyway** in `/questtriage party demo 3 13`.
 - The party roster stays folded until you open it. A short prompt lets you offer a new pickup manually. Party controls hide during combat.
 - See the hand-in destination when everyone is ready, review a separated leader's quest and check **Quests ready together** in the session recap.

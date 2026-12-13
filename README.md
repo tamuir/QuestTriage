@@ -99,7 +99,7 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
-| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–13. |
+| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–14. |
 | `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
 | `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
@@ -154,7 +154,11 @@ Click **Still working** to see remaining counts grouped by objective, three obje
 
 Both layouts start with one party status line and at most one action. Hover the heading for individual counts and outstanding objectives. Click it to open the roster. A missing or outdated report appears in amber. When everyone is ready, the folded heading shows the hand-in destination if known. If the leader is out of range and following a different shared quest without a clear meeting point, click the leader's quest to review it. This leaves your route and pins alone. Party controls hide during combat and return to your chosen view afterward.
 
-**After pickup.** For up to 45 seconds after accepting a shareable quest, the tracker can offer a share button when a nearby teammate's current log lacks the quest. Known level requirements and visible prerequisites can suppress the prompt. You choose whether to offer the quest to the party. WoW checks eligibility.
+**At the quest giver.** With **Level together** or **Follow leader**, look for **Pick up here** while the NPC's quest list is open. The tracker matches the actual offers against nearby teammates' current shared logs. It favors the quest held by the most teammates, then the leader's current quest in a tie. Hover to see the other matches and who has each one. If Next already shows the top pickup, the hint can show a second one. A full quest log prompts a warning. You accept quests through the usual NPC dialogue.
+
+Try `/questtriage party demo 3 14` while solo. Choose **Practice pickup** twice to see the hint advance, then **Reset preview** to repeat.
+
+**After pickup.** For up to 45 seconds after accepting a shareable quest, the tracker can offer a share button when a nearby teammate's current log lacks the quest. Known level requirements and visible prerequisites can suppress the prompt. When you pick up several quests, reminders appear one at a time in acceptance order. Each offer requires a separate click. A one-second pause protects against double-clicks. WoW checks eligibility.
 
 The **?** tooltip and `/questtriage party status` show your session's hand-ins and quest XP while synced, including how many of those quests were still in a teammate's reported log. **Quests ready together** counts each quest once when the tracker sees the party go from unfinished to ready. The initial state and simulated parties are excluded. These totals stay in memory and reset on reload.
 
@@ -188,7 +192,7 @@ Click **Meet at…** to replace your Quest Triage marker with a temporary map an
 
 Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5, 10, 11, 12 and 13 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority, handling a level gap and deciding when to leave. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5 and 10–14 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority, handling a level gap, deciding when to leave and spotting shared pickups. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.
