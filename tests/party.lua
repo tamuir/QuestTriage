@@ -1131,6 +1131,46 @@ do
   assert(log()[101].left==2)
 end
 
+-- Expiry removes influence, never the ordering guard. A late snapshot
+-- must not hold the player at a hand-in again. An older build can still
+-- restart its sequence after expiry by explicitly asking to resync.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local function deliver(msg)
+    a:event("CHAT_MSG_ADDON","QTLevel1",msg,"PARTY","Player2-East")
+  end
+  deliver("S:20:1:1:101=15/5;")
+  g.now=g.now+51
+  deliver("S:19:1:1:101=02/5;")
+  assert(not a.qt.PartyMembers()[1].log,"expired quest data revived from an older report")
+  assert(a:report(101,0).icon=="turnin")
+  deliver("?")
+  deliver("S:1:1:1:101=03/5;")
+  assert(a.qt.PartyMembers()[1].log[101].left==2)
+  assert(a:report(101,0).key=="wait:101")
+end
+
+-- An invalid first page cannot displace the valid batch being assembled.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local function deliver(page)
+    a:event("CHAT_MSG_ADDON","QTLevel1","S:"..page,"PARTY","Player2-East")
+  end
+  deliver("4:1:1:101=02/5;")
+  deliver("5:2:2:102=12/2;")
+  deliver("99:1:2:101=09/5;")
+  deliver("5:1:2:101=15/5;")
+  local log=a.qt.PartyMembers()[1].log
+  assert(log[101].ready and log[102].ready,"bad page stalled a valid update")
+  deliver("6:1:2:101=01/5;")
+  deliver("6:2:2:101=02/5;")
+  assert(a.qt.PartyMembers()[1].log==log,"duplicate quest IDs replaced a valid report")
+end
+
 -- The sender continues its sequence across /reload, including rollover.
 do
   local g=party(2)

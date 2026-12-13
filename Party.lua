@@ -197,6 +197,9 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         return
       end
       if msg=="?" then
+        -- Older clients can restart their counter after a reload. Require
+        -- a fresh handshake and an expired log before accepting a reset.
+        if peers[key] then peers[key].restartAt=GetTime() end
         coverIncomplete()
         local newcomer=not heard[key]
         heard[key]=true

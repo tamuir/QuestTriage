@@ -108,24 +108,33 @@ function QT.ReceiveProgress(peer,msg)
   if i<1 or i>n or n>MAX_PAGES or (body=="" and n~=1)
       or (body~="" and (body:sub(-1)~=";" or body:sub(1,1)==";" or body:find(";;"))) then return end
   local now=GetTime()
-  -- Allow an older client with a reset counter to recover after expiry.
-  if peer.sequence and (gen==peer.sequence or (QT.ProgressFresh(peer,now) and not newer(gen,peer.sequence))) then return end
+  if peer.sequence and not newer(gen,peer.sequence) then
+    if gen==peer.sequence or QT.ProgressFresh(peer,now) or not peer.restartAt
+        or now-peer.restartAt>LOG_TTL+30 then return end
+  end
   local batch=peer.batch
   if batch and now-batch.at>MAX_PAGES+8 then batch=nil end
+  if batch and batch.gen==gen then
+    if batch.n~=n or batch.pages[i] then return end
+  elseif batch and not newer(gen,batch.gen) then return end
+
+  -- Validate before replacing any in-flight batch. Each page contains
+  -- complete entries, and a quest may occur only once in the entire log.
+  local page=n==1 and body==peer.signature and peer.log or decode(body)
+  if not page then return end
   if not batch or batch.gen~=gen then
-    if batch and not newer(gen,batch.gen) then return end
-    batch={gen=gen,n=n,at=now,pages={},received=0}
+    batch={gen=gen,n=n,at=now,pages={},received=0,log=page}
     peer.batch=batch
+  else
+    for id in pairs(page) do if batch.log[id] then return end end
+    for id,p in pairs(page) do batch.log[id]=p end
   end
-  if batch.n~=n or batch.pages[i] then return end
   batch.pages[i],batch.received=body,batch.received+1
   if batch.received==n then
-    peer.batch=nil
+    peer.batch,peer.restartAt=nil,nil
     local signature=table.concat(batch.pages)
     local changed=signature~=peer.signature or not QT.ProgressFresh(peer,now)
-    local log=signature==peer.signature and peer.log or decode(signature)
-    if not log then return end
-    peer.sequence,peer.log,peer.logAt,peer.signature=gen,log,now,signature
+    peer.sequence,peer.log,peer.logAt,peer.signature=gen,batch.log,now,signature
     return changed
   end
 end
