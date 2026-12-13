@@ -112,6 +112,9 @@ function QT.RejoinParty()
   pauseUntil=nil
   QT.AnnounceParty()
   if not lastRequest then QT.ResyncParty() end
+  -- Confirm once as well. If only one teammate misses our request, the
+  -- other replies can mask that loss and leave us withdrawn on their end.
+  C_ChatInfo.SendAddonMessage("QTLevel1","Y","PARTY")
   refresh()
   return true
 end

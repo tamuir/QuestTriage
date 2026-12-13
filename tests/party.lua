@@ -250,6 +250,48 @@ do
   assert(not a.qt.PartyPauseRemaining() and not a.qt.RejoinParty())
 end
 
+-- A third member keeps traffic flowing even if just one receiver misses
+-- the returning player's request. That receiver must not stay withdrawn.
+for size=3,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for i,p in ipairs(g.members) do
+    p:answer(true)
+    p.qt.lastQuests={{questID=200+i,isComplete=true}}
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p.qt.PartyTick() end
+  g:flush()
+  assert(a.qt.PauseParty())
+  g:flush()
+  g.now=g.now+300
+  local sent=g.sent
+  a.qt.PartyTick()
+  assert(g.sent<=sent+3)
+  local dropped=0
+  for i=#g.queue,1,-1 do
+    if g.queue[i].to==b and g.queue[i].msg=="?" then
+      dropped=dropped+1
+      table.remove(g.queue,i)
+    end
+  end
+  assert(dropped==1)
+  g:flush()
+  for sec=1,12 do
+    g.now=g.now+1
+    for _,p in ipairs(g.members) do p.qt.PartyTick() end
+    g:flush()
+  end
+  assert(a.qt.PartyMembers()[1].log[202].ready)
+  local returning=b.qt.PartyMembers()[1]
+  assert(returning.log and returning.log[201].ready,"one missed rejoin left a one-way sync")
+  sent=g.sent
+  g.now=g.now+1
+  for _,p in ipairs(g.members) do p.qt.PartyTick() end
+  assert(g.sent==sent)
+end
+
 -- Exercise live controls through the same pooled buttons in both layouts.
 for _,compact in ipairs({false,true}) do
   local g=party(2)
