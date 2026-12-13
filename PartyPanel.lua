@@ -696,8 +696,14 @@ function QT.PartyRows(quests,plan,heroID)
         local quest=QT.RouteQuests[d.id]
         local camps=quest and quest.camps
         local place=camps and #camps==1 and camps[1][4] or L["Training camp"]
-        action(rows,L["Meet at %s"]:format(place),"practice",L["Back in range"],
-          {L["Simulated regroup only. No map pin will be placed."]})
+        local label=L["Meet at %s"]:format(place)
+        local tip={label,L["Simulated regroup only. No map pin will be placed."]}
+        if d.practicePin then
+          action(rows,L["Clear meeting pin"],"practicePin",false,tip)
+          action(rows,L["Practice regrouping"],"practice",L["Back in range"],tip)
+        else
+          action(rows,label,"practicePin",true,tip)
+        end
       end
     end
     if d.scene==9 then
@@ -750,6 +756,8 @@ function QT.PartyClick(data)
     if op=="fold" then
       local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
       QT.partyDemo[key]=not QT.partyDemo[key]
+    elseif op=="practicePin" and QT.partyDemo.scene==5 then
+      QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
       QT.partyDemo.practiceChain=op=="practiceChain"
     elseif op=="practicePriority" and QT.partyDemo.scene==11 then
@@ -762,7 +770,8 @@ function QT.PartyClick(data)
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
-      QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.practiceChain=nil,nil,nil
+      QT.partyDemo.resolved,QT.partyDemo.detailID=nil,nil
+      QT.partyDemo.practiceChain,QT.partyDemo.practicePin=nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()

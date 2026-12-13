@@ -344,6 +344,25 @@ local function checkLayout(size,compact)
       assert(result[size+3].text=="Back in sync" and result[3].right=="12/14")
       assert(not p.qt.lastQuests[2].isComplete and g.sent==0)
     end
+    if scene==5 then
+      local function toggle(label)
+        for _,button in ipairs(p.env.buttons) do
+          if button:IsShown() and button.kind=="party" and button.data.op=="practicePin" then
+            assert(button.text.label==label and button.tip[2]:find("No map pin"))
+            button:OnClick("LeftButton")
+            return
+          end
+        end
+        error("missing preview meeting control")
+      end
+      p.qt.SetWaypoint=function() error("demo placed a map pin") end
+      p.qt.ClearWaypoint=function() error("demo cleared a map pin") end
+      toggle("Meet at Training camp")
+      toggle("Clear meeting pin")
+      toggle("Meet at Training camp")
+      rows=p.qt.PartyRows()
+      assert(rows[#rows-2].text=="Practice regrouping" and rows[size+2].text:find("Far"))
+    end
     if scene==2 or scene==4 or scene==5 then
       local practice=rows[#rows-2]
       assert(practice.data.op=="practice")
