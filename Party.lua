@@ -450,18 +450,25 @@ local function objectiveLabel(o)
   if text:find("%S") then return text end
 end
 
+-- Validate the whole report before using even one target.
+function QT.SameObjectives(objectives,p)
+  if not p.counts or #p.counts~=#objectives then return false end
+  for i,o in ipairs(objectives) do
+    if issecretvalue(o.need) or (p.goals and p.goals[i] or p.need)~=o.need then return false end
+  end
+  return true
+end
+
 function QT.PartyNeeds(q,me,members,nearbyOnly)
   local objectives=q and q.objectives
   if not objectives or #objectives==0 or #objectives>8 then return end
   local groups={}
   local function record(name,p,mine)
     if not p or p.ready then return true end
-    if not p.counts or #p.counts~=#objectives then return false end
+    if not QT.SameObjectives(objectives,p) then return false end
     local any=false
     for i,o in ipairs(objectives) do
-      local have,need=p.counts[i]:match("^(%d+)/(%d+)$")
-      if issecretvalue(o.need) or not have or tonumber(need)~=o.need then return false end
-      local left=o.need-tonumber(have)
+      local left=p.remaining and p.remaining[i] or p.need-p.have
       if left>0 then
         local group=groups[i]
         if not group then

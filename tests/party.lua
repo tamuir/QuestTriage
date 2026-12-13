@@ -778,6 +778,57 @@ do
   assert(pick().jobs[1].id==102 and not pick().groupXP)
 end
 
+-- Both quests are halfway done. North needs different targets per player,
+-- while South lets everyone finish on the same targets in one pass.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local me={level=16}
+  local function hunt(id,wolves,boars,need)
+    return {questID=id,title=id==101 and "North" or "South",level=16,xp=100,
+      loc=at(id==101 and 100 or -110),secondsLeft=40,
+      objectives={{text="Wolves",have=wolves,need=5},{text="Boars",have=boars,need=need or 5}}}
+  end
+  a.qt.QuestFinisher=function(id) return at(id==101 and 130 or -140) end
+  local north,south=hunt(101,5,0),hunt(102,5,0)
+  local function plan(log)
+    return a.qt.BuildPowerPlan(me,a.qt.Triage(log,me),{},at(0),{speed=7,edges={}})
+  end
+  local solo=plan({north})
+  local function send(p,q)
+    p.qt.lastQuests={q,hunt(102,5,0)}
+    p.qt.PartyLogChanged()
+    p.qt.PartyTick()
+    g:flush()
+  end
+  for _,p in ipairs(a.others) do send(p,hunt(101,0,5)) end
+  local sent=g.sent
+  local trip=plan({north})
+  assert(trip.groupSeconds==solo.seconds+40,"count the two different targets once each")
+  assert(trip.seconds==solo.seconds and trip.groupXP==100*size and trip.xp==100)
+  assert(table.concat(a.qt.PowerAction(trip,me).tip," "):find("~40 sec",1,true))
+  local best=plan({north,south})
+  assert(not table.concat(a.qt.PowerAction(best,me).tip," "):find("remaining work",1,true))
+  assert(best.jobs[1].id==102 and best.groupSeconds==best.seconds,"prefer overlapping work even in full parties")
+  assert(g.sent==sent,"scoring sent a packet")
+  for _,p in ipairs(a.others) do p.far=true end
+  assert(not plan({north}).groupXP)
+  b.far=false
+  g.now=g.now+4
+  send(b,hunt(101,3,2))
+  trip=plan({north})
+  assert(math.abs(trip.groupSeconds-trip.seconds-16)<0.01,"only two extra wolves")
+  g.now=g.now+4
+  send(b,hunt(101,0,6,6))
+  trip=plan({north})
+  assert(trip.groupSeconds==trip.seconds,"a mismatched final target invalidates the whole breakdown")
+  g.now=g.now+51
+  assert(not plan({north}).groupXP)
+end
+
 -- Existing users must consent to the larger payload. Check restricted delivery and retry.
 do
   local g=party(2)

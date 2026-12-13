@@ -216,8 +216,9 @@ local function assess(jobs, origin, travel, keep, previous, together)
     delay=delay+(job.partyDelay or 0)
   end
   if extra>0 and reward>0 then
-    local factor=(1+extra/reward)*secs/math.max(1,secs+delay)
-    score=score*math.min(1.75,factor)
+    -- Cap the reward first so a large party cannot hide extra work.
+    local boost=math.min(1.75,1+extra/reward)
+    score=score*boost*secs/math.max(1,secs+delay)
   end
   return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used,
     groupXP=extra>0 and reward+extra or nil, groupSeconds=extra>0 and secs+delay or nil }
@@ -738,26 +739,41 @@ end
 -- share the travel leg. Use local reward as a proxy, since XP varies by level.
 local function groupWork(job,held,peers)
   local count,slowest=0,0
+  local objectives=held and held.objectives
+  local own,maximum
   for _,m in ipairs(peers) do
     local p=m.active and m.near and QT.PeerProgress(m,job.id)
     if p then
       count=count+1
-      if p.need and p.need>0 and not p.ready then
+      if held and p.need and p.need>0 and not p.ready then
         slowest=math.max(slowest,p.left/p.need)
+        if not own then
+          own=QT.PartyProgress(held)
+          if own.remaining and own.need>0 and QT.SameObjectives(objectives,own) then
+            maximum=own.remaining -- private to this candidate
+          end
+        end
+        -- Count shared kills once, but different targets separately.
+        if maximum and p.remaining and QT.SameObjectives(objectives,p) then
+          for i,left in ipairs(p.remaining) do maximum[i]=math.max(maximum[i],left) end
+        end
       end
     end
   end
   if count==0 then return end
   job.partyXP=job.xp*count
-  if slowest==0 or not held then return end
+  if not own then return end
+  if maximum then
+    local total=0
+    for _,left in ipairs(maximum) do total=total+left end
+    slowest=math.max(slowest,total/own.need)
+  end
   local work=0
   for _,s in ipairs(job.steps) do
     if s.icon=="objective" then work=work+s.work end
   end
-  local own=QT.PartyProgress(held)
   local fraction=own.need>0 and own.left/own.need or 0
   -- When the player is already done, use the catalog's default camp time.
-  -- Work happens in parallel, so only the slowest remaining fraction counts.
   local full=fraction>0 and work>0 and work/fraction or 75
   job.partyDelay=math.max(0,slowest*full-work)
 end
@@ -941,7 +957,11 @@ function QT.PowerAction(plan, player)
   local tip = { L["Levels %d–%d · estimated trip: %d min"]:format(lo, hi, math.ceil(plan.seconds / 60)) }
   if plan.groupXP then
     table.insert(tip,L["Nearby group estimate · %s XP in ~%d min"]:format(QT.Commas(plan.groupXP),math.ceil(plan.groupSeconds/60)))
-    table.insert(tip,L["Uses your reward per player and the slowest shared objective."])
+    local extra=floor(plan.groupSeconds-plan.seconds+0.5)
+    if extra>0 then
+      table.insert(tip,L["Includes ~%d sec for teammates' remaining work."]:format(extra))
+    end
+    table.insert(tip,L["Group XP assumes everyone earns your reward."])
   end
   if plan.gap then
     table.insert(tip,L["%s XP needed · %s XP on this trip"]:format(QT.Commas(plan.gap),QT.Commas(plan.xp)))

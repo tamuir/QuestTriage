@@ -12,15 +12,27 @@ local function count(n)
   return math.min(99999, math.max(0,math.floor(n)))
 end
 
+-- Retain numeric breakdowns only for multi-target quests. Single targets
+-- already have totals, and the display strings never need to be parsed again.
+local function progressFor(ready,multiple)
+  local p={left=0,have=0,need=0,counts={},ready=ready}
+  if multiple then p.goals,p.remaining={},{} end
+  return p
+end
+
+local function addCount(p,i,have,need,pair)
+  p.counts[i]=pair
+  p.have,p.need=p.have+have,p.need+need
+  if p.goals then p.goals[i],p.remaining[i]=need,p.ready and 0 or need-have end
+end
+
 function QT.PartyProgress(q)
-  local progress={left=0, have=0, need=0, counts={}, ready=q.isComplete and true or false}
+  local progress=progressFor(q.isComplete and true or false,q.objectives and #q.objectives>1)
   for i,o in ipairs(q.objectives or {}) do
     if i>8 then break end
     local need=count(o.need)
     local have=math.min(need,count(o.have))
-    progress.have=progress.have+have
-    progress.need=progress.need+need
-    progress.counts[i]=have.."/"..need
+    addCount(progress,i,have,need,have.."/"..need)
   end
   if not progress.ready then progress.left=math.max(1,progress.need-progress.have) end
   return progress
@@ -65,13 +77,14 @@ local function decode(body)
   for entry in body:gmatch("([^;]+);") do
     local id,done,list=entry:match("^(%d+)=([01])([%d/,]*)$")
     if not id or #id>9 or tonumber(id)==0 or log[tonumber(id)] then return end
-    local p={ready=done=="1",counts={},have=0,need=0}
+    local p=progressFor(done=="1",list:find(",",1,true))
     if list~="" then
       for pair in list:gmatch("[^,]+") do
         local a,b=pair:match("^(%d+)/(%d+)$")
-        if not a or #a>5 or #b>5 or tonumber(a)>tonumber(b) or #p.counts>=8 then return end
-        p.counts[#p.counts+1]=pair
-        p.have,p.need=p.have+tonumber(a),p.need+tonumber(b)
+        if not a or #a>5 or #b>5 or #p.counts>=8 then return end
+        local have,need=tonumber(a),tonumber(b)
+        if have>need then return end
+        addCount(p,#p.counts+1,have,need,pair)
       end
       if table.concat(p.counts,",")~=list then return end
     end

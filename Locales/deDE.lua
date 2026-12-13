@@ -422,7 +422,8 @@ L["Simulated party"] = "Simulierte Gruppe"
 L["%d/%d ready"] = "%d/%d bereit"
 
 L["Nearby group estimate · %s XP in ~%d min"] = "Gruppe in der Nähe · ca. %s EP in ~%d Min."
-L["Uses your reward per player and the slowest shared objective."] = "Schätzung anhand deiner Belohnung pro Spieler und des langsamsten gemeinsamen Ziels."
+L["Includes ~%d sec for teammates' remaining work."] = "Davon ca. %d Sek. für offene Ziele deiner Mitspieler."
+L["Group XP assumes everyone earns your reward."] = "Die Gruppen-EP setzen für alle deine Belohnung voraus."
 
 L["Your party is ready · %d left for you"] = "Deine Gruppe ist bereit · dir fehlen noch %d"
 L["Working together · %d nearby"] = "Gemeinsam · %d in der Nähe"
