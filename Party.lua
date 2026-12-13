@@ -141,8 +141,10 @@ end
 -- A single party-wide request covers all incomplete logs, including those
 -- seen by other receivers. Never request twice for the same batch.
 local function coverIncomplete()
+  local now=GetTime()
   for _,peer in pairs(peers) do
     if peer.batch then peer.batch.requested=true end
+    if peer.firstDue and now>=peer.firstDue then peer.firstDue=nil end
   end
 end
 
@@ -186,7 +188,15 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       -- Data already in flight cannot undo an explicit opt-out. Only a
       -- new sharing handshake or a change of membership ends the block.
-      if msg=="Y" or msg=="?" then withdrawn[key]=nil end
+      if msg=="Y" or msg=="?" then
+        withdrawn[key]=nil
+        if not heard[key] then
+          -- A completely lost first report has no batch to time out.
+          -- Only arm recovery once per confirmed participant.
+          peers[key]=peers[key] or {}
+          peers[key].firstDue=GetTime()+8
+        end
+      end
       if withdrawn[key] then return end
       if msg=="Y" then
         if not heard[key] then
@@ -199,7 +209,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       if msg=="?" then
         -- Older clients can restart their counter after a reload. Require
         -- a fresh handshake and an expired log before accepting a reset.
-        if peers[key] then peers[key].restartAt=GetTime() end
+        peers[key].restartAt=GetTime()
         coverIncomplete()
         local newcomer=not heard[key]
         heard[key]=true
@@ -243,6 +253,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         -- A route only applies to the current report. A sender without a
         -- nearby departure sends no R, so retire the previous confirmation.
         peer.id,peer.left,peer.at,peer.route=id,left,GetTime(),nil
+        peer.firstDue=nil -- older clients can report only a focus
         if changed then checkDirections(); refresh() end
       else
         if not peer.at or GetTime()-peer.at>=30 then return end

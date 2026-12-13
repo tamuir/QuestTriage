@@ -144,6 +144,7 @@ function QT.ReceiveProgress(peer,msg)
   -- complete entries, and a quest may occur only once in the entire log.
   local page=n==1 and body==peer.signature and peer.log or decode(body)
   if not page then return end
+  peer.firstDue=nil
   if not batch or batch.gen~=gen then
     batch={gen=gen,n=n,at=now,pages={},received=0,log=page}
     peer.batch=batch
@@ -163,8 +164,9 @@ end
 
 function QT.ProgressIncomplete(peer,now)
   local batch=peer.batch
+  if not batch then return peer.firstDue and now>=peer.firstDue end
   -- Allow one second per page plus scheduling and network slack.
-  return batch and not batch.requested and now-batch.at>=batch.n+4
+  return not batch.requested and now-batch.at>=batch.n+4
 end
 
 function QT.ProgressDue() return not previous or GetTime()-lastFull>=30 end

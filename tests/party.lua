@@ -573,6 +573,7 @@ do
   for i=1,35 do b.qt.lastQuests[i]={questID=100+i,objectives={{have=4,need=5}}} end
   b.qt.PartyTick(); g:flush()
   assert(b.qt.ProgressPending())
+  a.qt.lastQuests={}; a.qt.PartyTick(); g:flush()
   b.combat=true
   b.qt.lastQuests[1].isComplete=true
   g.now=g.now+26
@@ -1289,6 +1290,51 @@ do
       assert(other.qt.HasPartyPeer() and other.qt.PartyMembers()[1].log[101].ready,"reload stalled sync")
       assert(other.prompts==1,"reload repeated consent")
     end
+  end
+end
+
+-- Losing the entire initial log leaves no partial batch. After the
+-- handshake allow one request per silent peer, with no retry loop.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for i,p in ipairs(g.members) do
+    p:answer(true)
+    p.qt.lastQuests={{questID=100+i,isComplete=true}}
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p.qt.PartyTick() end
+  for i=#g.queue,1,-1 do
+    if g.queue[i].to==a and g.queue[i].sender=="Player2-East" then table.remove(g.queue,i) end
+  end
+  g:flush()
+  assert(not a.qt.PartyMembers()[1].active)
+  local sent=g.sent
+  g.now=g.now+4
+  a.qt.PartyTick()
+  assert(g.sent==sent)
+  g.now=g.now+5
+  a.locked=true
+  a.qt.PartyTick()
+  assert(g.sent==sent)
+  a.locked=false
+  a.qt.PartyTick()
+  assert(g.sent==sent+2 and g.queue[1].msg=="?" and g.queue[size].msg:match("^S:"),"missing first report did not recover")
+  if size==2 then
+    g.queue={}
+    g.now=g.now+1; a.qt.PartyTick()
+    sent=g.sent
+    g.now=g.now+20; a.qt.PartyTick()
+    assert(g.sent==sent,"silent peer caused repeated requests")
+  else
+    g:flush()
+    for _,p in ipairs(g.members) do p.qt.PartyTick(); g:flush() end
+    assert(a.qt.PartyMembers()[1].log[102].ready)
+    sent=g.sent
+    g.now=g.now+20
+    for _,p in ipairs(g.members) do p.qt.PartyTick(); g:flush() end
+    assert(g.sent==sent,"one lost report started a resync loop")
   end
 end
 
