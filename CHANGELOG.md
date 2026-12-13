@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- In **Level together**, the Next card checks who still needs help before you leave a recently completed objective for another trip. Try **Help a teammate** and **Continue anyway** in `/questtriage party demo 3 13`.
+- The party roster stays folded until you open it. A short prompt lets you offer a new pickup manually. Party controls hide during combat.
+- See the hand-in destination when everyone is ready, review a separated leader's quest and check **Quests ready together** in the session recap.
 - **Level together** now scales each quest's ranking bonus by nearby teammates' progress and levels. Ready hand-ins still count. The planner reads levels locally and sends no extra messages.
 - Hover the Next card for group time and personal XP in mixed-level parties. Party tooltips highlight difficult quests and prerequisites still in a teammate's log. Try `/questtriage party demo 3 12` to simulate a level-up.
 - In **Level together**, choose a shared quest in **Party quests** to pin a meeting point without a leader route. Clear it from the panel or try the controls solo with `/questtriage party demo 3 5`.
