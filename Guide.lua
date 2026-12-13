@@ -633,7 +633,9 @@ hookWatcher:SetScript("OnEvent", hookNativePins)
 
 local function pinClick(_, button)
   if button == "RightButton" then
+    local meeting=pinInfo and pinInfo.meeting
     QT.ClearWaypoint()
+    if meeting and not InCombatLockdown() then QT.RefreshPartyRows() end
   elseif pinInfo and pinInfo.questID and C_QuestLog.GetLogIndexForQuestID(pinInfo.questID)
       and QuestMapFrame_OpenToQuestDetails then
     QuestMapFrame_OpenToQuestDetails(pinInfo.questID)

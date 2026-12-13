@@ -430,6 +430,8 @@ local function overview(rows,log,members)
       if m.id==q.id then q.tip[#q.tip+1]=L["Current route · %s"]:format(m.name) end
     end
     if choice and not QT.partyPriority then q.tip[#q.tip+1]=L["Click to review this route."] end
+    local point=q.mine and QT.MeetingPoint(log,members,q.id)
+    if point then q.tip[#q.tip+1]=L["Meet at %s"]:format(point.spot[4]) end
     if q.mine or (choice and choice.pickup and not QT.partyPriority) then
       action(rows,label,"inspect",q.id,q.tip)
     else
@@ -446,19 +448,31 @@ local function overview(rows,log,members)
   return rows
 end
 
+local function meetingPin()
+  local pin=QT.PinInfo and QT.PinInfo()
+  return pin and pin.meeting
+end
+
 local function meetingRow(rows,point,members)
   local spot=point.spot
   local tip={point.title,point.ready and L["Shared hand-in"] or L["Shared objective"]}
   for _,m in ipairs(members) do
     if m.active and m.near==false then tip[#tip+1]=m.name.." · "..L["Far"] end
   end
+  local pin=meetingPin()
+  if pin and pin.id==point.id and pin.spot==spot then
+    tip[#tip+1]=L["Meet at %s"]:format(spot[4])
+    action(rows,L["Clear meeting pin"],"unmeet",pin,tip)
+    return
+  end
+  if point.chosenID then tip[#tip+1]=L["Only you see this pin. Your route stays unchanged."] end
   tip[#tip+1]=L["Click to mark this location on your map and minimap."]
   action(rows,L["Meet at %s"]:format(spot[4]),"meet",point,tip)
 end
 
 local function pinMeeting(point)
-  local now=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers())
-  if not now or now.id~=point.id or now.spot~=point.spot then
+  local now=QT.MeetingPoint(QT.lastQuests,QT.PartyMembers(),point.chosenID)
+  if not now or now.id~=point.id or now.spot~=point.spot or (point.chosenID and selected~=point.chosenID) then
     QT.RefreshPartyRows()
     return
   end
@@ -468,6 +482,7 @@ local function pinMeeting(point)
       title=L["Meet at %s"]:format(spot[4]),lines={now.title}}) then
     print("|cffffd100Quest Triage:|r "..L["Can't place a map pin there (dungeon or other continent)."])
   end
+  QT.RefreshPartyRows()
 end
 
 -- Use the first quest after travel, including when a trip starts with
@@ -533,9 +548,13 @@ function QT.PartyRows(quests,plan,heroID)
   local mode=QT.PartyMode()
   if not d then
     -- Keep routine progress to a single line. Reopen for a new coordination issue.
-    local meeting=QT.MeetingPoint(quests,members)
     local closed=folded
     local compact=QuestTriageDB.opts.compact
+    local pin=meetingPin()
+    local tucked=compact and compactFolded~=false
+    local inspecting=mode=="together" and not tucked and selected
+    local chosen=inspecting or (pin and pin.chosenID)
+    local meeting=not waiting and (tucked or not page) and QT.MeetingPoint(quests,members,chosen)
     if compact then
       closed=compactFolded~=false
     elseif closed==nil then
@@ -567,9 +586,9 @@ function QT.PartyRows(quests,plan,heroID)
       end
       return rows
     end
-    if meeting and not page and not waiting and (not QT.partyPriority or meeting.id==QT.partyPriority.id) then
+    if meeting and (chosen or not QT.partyPriority or meeting.id==QT.partyPriority.id) then
       meetingRow(rows,meeting,members)
-      focus=meeting.id
+      if not meeting.chosenID then focus=meeting.id end
     end
     if active==0 then
       action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
@@ -753,6 +772,10 @@ function QT.PartyClick(data)
     elseif not QT.SetPartyPriority(id,data.step) then QT.RefreshPartyRows(); return end
     selected,page,returnPage=nil,nil,nil
   elseif op=="meet" then return pinMeeting(id)
+  elseif op=="unmeet" then
+    if id and meetingPin()==id then QT.ClearWaypoint() end
+    QT.RefreshPartyRows()
+    return
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
   elseif op=="cancelCatch" then QT.catchTarget=nil
   elseif op=="fold" then

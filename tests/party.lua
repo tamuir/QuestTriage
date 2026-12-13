@@ -961,6 +961,84 @@ do
   assert(pin and cleared==1,"cleared an unrelated quest pin")
 end
 
+-- Pin an inspected quest instead of the leader's unrelated route. The real
+-- compact and expanded row buttons must not change the plan or broadcast.
+for _,compact in ipairs({false,true}) do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt,env=b.qt,b.env
+  local camp,npc={1429,41,42,"Camp"},{1429,45,46,"Town"}
+  qt.RouteQuests[101]={title="Leader",camps={npc}}
+  qt.RouteQuests[104]={title="Hunt",camps={camp},finish=npc}
+  for _,p in ipairs(g.members) do
+    p.qt.lastQuests={{questID=101,title="Leader"},{questID=104,title="Hunt",isComplete=p~=c}}
+    p.qt.PartyTick()
+  end
+  a:report(101,2); g:flush()
+  c.far=true
+  env.QuestTriageFrame:Show()
+  env.QuestTriageDB.opts.compact=compact
+  local hero={style="hero",text="Original",questID=101}
+  qt.lastSpecs={hero}
+  qt.Render=function() error("meeting pin replanned") end
+  local sent,pin=g.sent,nil
+  qt.PinInfo=function() return pin end
+  qt.SetWaypoint=function(loc,info) pin=info; return true end
+  qt.ClearWaypoint=function() pin=nil end
+  qt.MapLocation=function(map,x,y,name) return {uiMapId=map,x=x*100,y=y*100,name=name} end
+  local function button(op,id)
+    for _,w in ipairs(env.buttons) do
+      if w:IsShown() and w.kind=="party" and w.data.op==op and (not id or w.data.value==id) then return w end
+    end
+    error("missing meeting control "..op)
+  end
+  local function click(op,id) button(op,id):OnClick("LeftButton") end
+  qt.PartyClick({op="fold",value=false})
+  assert(button("meet").data.value.id==101)
+  click("overview",1)
+  assert(table.concat(button("inspect",104).tip," "):find("Meet at Camp"))
+  click("inspect",104)
+  local meet=button("meet").data
+  assert(meet.value.chosenID==104 and not pin)
+  c.far=false
+  qt.PartyClick(meet)
+  assert(not pin,"regrouped before click")
+  c.far=true
+  qt.RefreshPartyRows()
+  click("meet")
+  assert(pin.meeting.spot==camp and pin.meeting.chosenID==104)
+  if compact then
+    click("fold")
+    assert(#qt.lastSpecs==3 and button("unmeet"))
+    click("fold")
+  end
+  local clear=button("unmeet").data
+  pin={icon="objective"}
+  qt.PartyClick(clear)
+  assert(pin and pin.icon=="objective","cleared a newer destination")
+  click("meet")
+  click("unmeet")
+  assert(not pin)
+  click("meet")
+  g.now=g.now+4
+  c.qt.lastQuests[2].isComplete=true
+  c.qt.PartyLogChanged(); c.qt.PartyTick(); g:flush()
+  qt.RetryPartyHello()
+  assert(not pin,"kept obsolete objective pin")
+  qt.PartyClick(meet)
+  assert(not pin,"stale click silently moved to the hand-in")
+  assert(button("meet").data.value.spot==npc)
+  click("meet")
+  assert(pin.meeting.ready)
+  assert(qt.lastSpecs[1]==hero and not qt.partyPriority and g.sent==sent+1,"unexpected party traffic or route change")
+  g.now=g.now+51
+  qt.RetryPartyHello()
+  assert(not pin,"expired logs kept a manual pin alive")
+end
+
 -- The Next card must intercept travel before a shared hand-in. Solo,
 -- independent and out-of-range players must not be held.
 do

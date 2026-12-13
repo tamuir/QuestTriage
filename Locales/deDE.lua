@@ -466,6 +466,8 @@ L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"] =
 
 L["Shared objective"] = "Gemeinsames Ziel"
 L["Click to mark this location on your map and minimap."] = "Klicken, um den Ort auf der Karte und Minikarte zu markieren."
+L["Clear meeting pin"] = "Treffpunkt entfernen"
+L["Only you see this pin. Your route stays unchanged."] = "Nur du siehst diese Markierung. Deine Route bleibt unverändert."
 L["Meet at %s"] = "Treffpunkt · %s"
 
 L["Practice sharing"] = "Teilen üben"
