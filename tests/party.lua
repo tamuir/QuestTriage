@@ -1337,6 +1337,96 @@ do
   assert(not qt.SetPartyPriority(101),"used a withdrawn teammate's old menu")
 end
 
+-- Inspect another player's live offer, choose the pickup and follow it
+-- through acceptance. Use the panel's real buttons and the regular planner.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=a.qt
+  local me={level=16}
+  local log={{questID=101,title="Local",xp=500,isComplete=true,loc=at(10)}}
+  local offer={questID=110,title="Old Mine",level=16,xp=150,giver=at(600),camps={at(650)},finish=at(700)}
+  offer.giver.yards=600
+  local offers={offer}
+  qt.PickupItinerary=noop
+  qt.QuestFinisher=function() return offer.finish end
+  b.qt.lastQuests={{questID=110,objectives={{have=4,need=8}}},{questID=120}}
+  b.qt.PartyTick(); b:report(110,4); g:flush()
+  a.env.QuestTriageFrame:Show()
+  a.env.QuestTriageDB.opts.compact=false
+  qt.lastQuests=log
+  qt.lastSpecs={{style="hero",text="Next",planned=true}}
+  local plans=0
+  qt.Render=function()
+    plans=plans+1
+    local travel=qt.ReadTravel(at(0))
+    local route=qt.BuildPowerPlan(me,qt.Triage(log,me),offers,at(0),travel)
+    qt.UpdatePartyPlan(route,log,travel)
+    qt.activePlan=route
+    qt.RefreshPartyRows()
+  end
+  local function row(op,id)
+    for _,r in ipairs(qt.lastSpecs) do
+      if r.data and r.data.op==op and (not id or r.data.value==id) then return r end
+    end
+  end
+  local function click(op,id)
+    for _,button in ipairs(a.env.buttons) do
+      if button:IsShown() and button.kind=="party" and button.data.op==op
+          and (not id or button.data.value==id) then
+        button:OnClick("LeftButton")
+        return
+      end
+    end
+    error("missing party action "..op)
+  end
+  qt.Render()
+  assert(qt.activePlan.jobs[1].id==101)
+  local sent=g.sent
+  if not row("overview") then click("fold") end
+  click("overview",1)
+  local other=row("inspect",110)
+  assert(other and other.text=="Old Mine" and table.concat(other.tip," "):find("Current route"))
+  assert(not row("inspect",120),"offered a route without a local trip")
+  click("inspect",110)
+  assert(row("priority").text=="Route to pickup" and row("priority").right:find("min"))
+  click("overview",1)
+  click("inspect",110)
+  assert(plans==1 and not qt.partyPriority,"inspecting changed the plan")
+  click("priority")
+  assert(qt.activePlan.steps[1].key=="pickq:110" and row("resume"))
+  if qt.lastSpecs[2].folded then click("fold") end
+  assert(qt.lastSpecs[4].text=="Old Mine" and qt.lastSpecs[6].right=="4/8","displayed an unrelated quest during pickup")
+  assert(#log==1 and g.sent==sent)
+  a.env.QuestTriageDB.opts.compact=true
+  qt.PartyLayoutChanged(true)
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs.partyCount==2 and row("resume"))
+  offers={}
+  log[2]={questID=110,title=offer.title,level=16,loc=at(650),xp=150,objectives={{have=2,need=8}}}
+  qt.Render()
+  assert(qt.activePlan.steps[1].key=="do:110" and not qt.partyPriority.pickup)
+  click("resume")
+  assert(qt.activePlan.jobs[1].id==101 and not qt.partyPriority)
+  click("fold")
+  click("overview",1); click("inspect",110)
+  assert(row("priority").text=="Prioritize this quest")
+  click("priority")
+  log[2].isComplete=true
+  qt.Render()
+  assert(qt.activePlan.steps[1].key=="wait:110" and row("skip"),"priority skipped party help")
+  table.remove(log)
+  offers={offer}
+  qt.Render()
+  assert(not qt.partyPriority and qt.activePlan.jobs[1].id==101,"retook an abandoned priority")
+  a.env.C_QuestLog.GetNumQuestLogEntries=function() return 40,40 end
+  qt.Render()
+  assert(not qt.SetPartyPriority(110),"full log offered a pickup")
+end
+
 -- The sender continues its sequence across /reload, including rollover.
 do
   local g=party(2)

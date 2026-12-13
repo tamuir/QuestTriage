@@ -1,10 +1,10 @@
 -- Party rows use the normal panel pool. The demo never enters the planner or the transport.
 local _,QT=...
 local L=QT.L
-local folded,selected,page,compactFolded
+local folded,selected,page,compactFolded,returnPage
 local details={}
 function QT.ResetPartyView()
-  folded,selected,page,compactFolded=nil,nil,nil,nil
+  folded,selected,page,compactFolded,returnPage=nil,nil,nil,nil,nil
   details={}
 end
 
@@ -332,6 +332,16 @@ local function liveRows(d,quests,plan)
   return rows
 end
 
+local function priorityAction(rows,choice)
+  local minutes=math.ceil(choice.seconds/60)
+  local label=choice.pickup and L["Route to pickup"] or L["Prioritize this quest"]
+  action(rows,label,"priority",choice.id,{choice.title,
+    L["~%d min · %s quest XP"]:format(minutes,QT.Commas(choice.xp)),
+    L["Changes your route until hand-in or until nobody else reports this quest."],
+    L["You still accept and turn in quests yourself."]})
+  rows[#rows].right=L["~%d min"]:format(minutes)
+end
+
 -- Build this index only while the player is inspecting the overview.
 -- A missing entry is not proof that a quest can be shared or accepted.
 local function overview(rows,log,members)
@@ -339,7 +349,8 @@ local function overview(rows,log,members)
   local function add(id,title)
     if index[id] then return index[id] end
     local catalog=QT.RouteQuests[id]
-    local entry={id=id,title=title or (catalog and catalog.title) or ("#"..id),players=0,ready=0,tip={}}
+    local option=QT.partyChoices and QT.partyChoices[id]
+    local entry={id=id,title=title or (option and option.title) or (catalog and catalog.title) or ("#"..id),players=0,ready=0,tip={}}
     index[id]=entry
     entries[#entries+1]=entry
     return entry
@@ -376,13 +387,16 @@ local function overview(rows,log,members)
   rows[#rows+1]={style="zone",text=L["Party quests"],right=page.."/"..pages}
   for i=(page-1)*4+1,math.min(page*4,#entries) do
     local q=entries[i]
-    if q.mine then
-      for _,m in ipairs(members) do
-        if m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
-      end
+    local choice=QT.PartyChoice(q.id,members)
+    if not q.mine then q.tip[#q.tip+1]=L["Not in your visible log"] end
+    for _,m in ipairs(members) do
+      if q.mine and m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
+      if m.id==q.id then q.tip[#q.tip+1]=L["Current route · %s"]:format(m.name) end
+    end
+    if choice and not QT.partyPriority then q.tip[#q.tip+1]=L["Click to review this route."] end
+    if q.mine or (choice and choice.pickup and not QT.partyPriority) then
       action(rows,q.title,"inspect",q.id,q.tip)
     else
-      q.tip[#q.tip+1]=L["Not in your visible log"]
       rows[#rows+1]={style="crew",text=q.title,tip=q.tip}
     end
     rows[#rows].right=L["%d/%d ready"]:format(q.ready,q.players)
@@ -500,8 +514,11 @@ function QT.PartyRows(quests,plan,heroID)
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right,rows[1].folded="header",label,closed
     if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
+    if QT.partyPriority and not (waiting and closed) then
+      action(rows,L["Resume automatic route"],"resume",nil,{QT.partyPriority.title})
+    end
     if closed and compact then
-      compactStatus(rows,quests,members,focus,waiting,meeting,mode)
+      compactStatus(rows,quests,members,focus,waiting or QT.partyPriority,meeting,mode)
       return rows
     end
     if closed then
@@ -514,7 +531,7 @@ function QT.PartyRows(quests,plan,heroID)
       end
       return rows
     end
-    if meeting and not page and not waiting then
+    if meeting and not page and not waiting and (not QT.partyPriority or meeting.id==QT.partyPriority.id) then
       meetingRow(rows,meeting,members)
       focus=meeting.id
     end
@@ -539,7 +556,26 @@ function QT.PartyRows(quests,plan,heroID)
       end
     end
   end
-  if not d and mode~="independent" then catchUp(rows,members,byID) end
+  local choice=not d and not waiting and not QT.partyPriority and selected and QT.PartyChoice(selected,members)
+  local pickup=choice or (not d and not selected and QT.partyPriority)
+  if pickup and pickup.pickup and not byID[pickup.id] then
+    rows[#rows+1]={style="note",text=pickup.title}
+    rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
+    for _,m in ipairs(members) do
+      local p=m.log and m.log[pickup.id]
+      if p then rows[#rows+1]=memberRow(m.name,p) end
+    end
+    if choice then
+      priorityAction(rows,choice)
+      action(rows,L["Back"],"overview",returnPage or 1)
+    else
+      action(rows,L["Party quests"],"overview",1)
+      action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
+    end
+    return rows
+  end
+  if not d and not byID[selected] then selected=nil end
+  if not d and not QT.partyPriority and mode~="independent" then catchUp(rows,members,byID) end
   local id=(waiting and focus) or (byID[selected] and selected) or (byID[focus] and focus) or best or choices[1]
   local q=byID[id]
   local me
@@ -585,6 +621,7 @@ function QT.PartyRows(quests,plan,heroID)
   elseif needed>0 and not needsRow(rows,q,me,members,needed) then
     rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)}
   end
+  if choice and not choice.pickup and id==choice.id then priorityAction(rows,choice) end
   if missing>0 and not d then
     if canShare(id) then
       action(rows,L["Share with party"],"share",id,{missingNotice(missing)})
@@ -653,6 +690,10 @@ function QT.PartyClick(data)
     end
     QT.RefreshPartyRows()
     return
+  elseif op=="priority" or op=="resume" then
+    if op=="resume" then QT.SetPartyPriority(nil)
+    elseif not QT.SetPartyPriority(id) then QT.RefreshPartyRows(); return end
+    selected,page,returnPage=nil,nil,nil
   elseif op=="meet" then return pinMeeting(id)
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id
   elseif op=="cancelCatch" then QT.catchTarget=nil
@@ -661,8 +702,8 @@ function QT.PartyClick(data)
   elseif op=="skip" then QT.SkipPartyWait(id)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then QT.ResyncParty()
-  elseif op=="overview" then page=id
-  elseif op=="inspect" then page,selected=nil,id
+  elseif op=="overview" then page,selected,returnPage=id,nil,nil
+  elseif op=="inspect" then returnPage,page,selected=page,nil,id
   elseif op=="cycle" then selected=id
   elseif op=="reset" then selected=nil
   elseif op=="share" then

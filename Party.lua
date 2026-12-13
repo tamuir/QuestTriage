@@ -361,19 +361,22 @@ end
 
 -- A personal, session-only choice. Require a fresh full report, even
 -- if the button was drawn before a withdrawal or a mode change.
-function QT.SetPartyPriority(id)
-  if not id then QT.partyPriority=nil; return true end
+function QT.PartyChoice(id,members)
   local choice=QT.partyChoices and QT.partyChoices[id]
   if not choice or QT.partyDemo or QT.PartyMode()~="together" or QuestTriageDB.opts.style~="power"
-      or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return false end
-  for _,m in ipairs(QT.PartyMembers() or {}) do
-    if m.log and m.log[id] then
-      QT.partyPriority=choice
-      QT.catchTarget,QT.catchUp=nil,nil
-      return true
-    end
+      or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return end
+  for _,m in ipairs(members or {}) do
+    if m.log and m.log[id] then return choice end
   end
-  return false
+end
+
+function QT.SetPartyPriority(id)
+  if not id then QT.partyPriority=nil; return true end
+  local choice=QT.PartyChoice(id,QT.PartyMembers())
+  if not choice then return false end
+  QT.partyPriority=choice
+  QT.catchTarget,QT.catchUp=nil,nil
+  return true
 end
 
 function QT.HasPartyPeer()
