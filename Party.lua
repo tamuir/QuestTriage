@@ -191,7 +191,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       if msg=="Y" then
         if not heard[key] then
           heard[key]=true
-          QT.ResetPartySync()
+          QT.RequestPartySnapshot()
           refresh()
         end
         return
@@ -206,7 +206,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         if newcomer or not lastResponse or GetTime()-lastResponse>=5 then
           C_ChatInfo.SendAddonMessage("QTLevel1","Y","PARTY")
           lastResponse,lastSent,bindSent=GetTime(),-10,nil
-          QT.ResetPartySync()
+          QT.RequestPartySnapshot()
         end
         return
       end
@@ -267,7 +267,7 @@ function QT.ResyncParty()
   if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
   coverIncomplete()
   lastRequest,lastSent,retrySync=GetTime(),-10,false
-  QT.ResetPartySync()
+  QT.RequestPartySnapshot()
   C_ChatInfo.SendAddonMessage("QTLevel1","?","PARTY")
 end
 
@@ -568,7 +568,8 @@ function QT.PartyAdvice(id,me,members,quest)
       if m.near then
         near=near+1
         if not p.ready then
-          pending[#pending+1]=m.name:match("^[^-]+").." ("..p.left..")"
+          local name=m.name:match("^[^-]+")
+          pending[#pending+1]=p.need==0 and name or name.." ("..p.left..")"
         end
       end
     end

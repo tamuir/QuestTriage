@@ -191,6 +191,7 @@ local function readiness(header,quest,me,members,compact)
     if p then
       if p.ready then status=L["Ready"]
       elseif p.need and p.need>0 then status=table.concat(p.counts,"  ·  ")
+      elseif p.need==0 then status=L["Active"]
       else status=L["%d remaining"]:format(p.left) end
     end
     tip[#tip+1]=name.." · "..status

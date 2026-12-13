@@ -536,6 +536,77 @@ do
   assert(not a.qt.PartyMembers()[2].active)
 end
 
+-- Large counters and eight targets on every quest can exceed the page
+-- budget. Preserve the entire roster of quest IDs and completion flags.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  b.qt.lastQuests={}
+  for i=1,40 do
+    local q={questID=100000000+i,objectives={},isComplete=i==40}
+    for j=1,8 do q.objectives[j]={have=4000,need=i==39 and 99999 or 5000} end
+    b.qt.lastQuests[i]=q
+  end
+  local sent=g.sent
+  repeat
+    b.qt.PartyTick(); g:flush()
+    assert(g.sent<=sent+16,"exceeded snapshot budget")
+    if b.qt.ProgressPending() then assert(not a.qt.PartyMembers()[1].log) end
+    g.now=g.now+1
+  until not b.qt.ProgressPending()
+  local log=a.qt.PartyMembers()[1].log
+  assert(log and log[100000040].ready,"large log never arrived")
+  for i=1,38 do assert(log[100000000+i].left==8000) end
+  assert(not log[100000039].ready and log[100000039].need==0)
+  local step=a:report(100000039,0)
+  assert(step.key=="wait:100000039" and not step.reason:find("%(1%)"),"invented a remaining count")
+end
+
+-- A long combat pause outlives the receiver's page buffer. Restart from
+-- the current log immediately, even if the game sent no more log events.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  b.qt.lastQuests={}
+  for i=1,35 do b.qt.lastQuests[i]={questID=100+i,objectives={{have=4,need=5}}} end
+  b.qt.PartyTick(); g:flush()
+  assert(b.qt.ProgressPending())
+  b.combat=true
+  b.qt.lastQuests[1].isComplete=true
+  g.now=g.now+26
+  b.qt.PartyTick()
+  assert(#g.queue==0)
+  b.combat=false
+  b.qt.PartyTick()
+  assert(g.queue[1].msg:match("^S:2:1:"),"resumed an expired batch")
+  g:flush()
+  while b.qt.ProgressPending() do g.now=g.now+1; b.qt.PartyTick(); g:flush() end
+  assert(a.qt.PartyMembers()[1].log[101].ready)
+end
+
+-- Repeated resync clicks cannot keep a long log stuck on its first page.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  b.qt.lastQuests={}
+  for i=1,40 do
+    local q={questID=100+i,objectives={}}
+    for j=1,8 do q.objectives[j]={have=15,need=20} end
+    b.qt.lastQuests[i]=q
+  end
+  for i=1,15 do
+    g.now=g.now+1
+    if i==5 or i==10 then a.qt.ResyncParty(); g:flush() end
+    b.qt.PartyTick(); g:flush()
+  end
+  assert(a.qt.PartyMembers()[1].log[140].left==40,"resync interrupted the transfer")
+  for i=1,15 do g.now=g.now+1; b.qt.PartyTick(); g:flush() end
+  assert(not b.qt.ProgressPending() and b.db.partySequence==2,"resync requests failed to coalesce")
+end
+
 -- A local recap counts each hand-in once, even with multiple recipients.
 do
   local g=party(3)

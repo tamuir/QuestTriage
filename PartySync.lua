@@ -2,6 +2,7 @@
 local _, QT = ...
 local PAGE, MAX_PAGES = 210, 16
 local SEQUENCES, LOG_TTL = 100000, 50
+local BATCH_TTL = MAX_PAGES+8
 local previous, lastFull, pending, index, generation = nil, -60
 
 function QT.ProgressFresh(peer,now)
@@ -42,22 +43,43 @@ function QT.ResetPartySync()
   previous,pending,lastFull=nil,nil,-60
 end
 
--- Send at most one page per tick. Finish a batch before considering the next change.
-function QT.SendProgress(quests)
-  if not pending then
-    local pages={""}
-    for _,q in ipairs(quests) do
-      local id=q.questID
-      if not issecretvalue(id) and id and id>0 and id<=999999999 then
-        local p=QT.PartyProgress(q)
-        local entry=id..(p.ready and "=1" or "=0")..table.concat(p.counts,",")..";"
-        if #pages[#pages]+#entry>PAGE then
-          if #pages==MAX_PAGES then return end -- Never advertise a partial log.
-          pages[#pages+1]=""
-        end
-        pages[#pages]=pages[#pages]..entry
+-- A resync during a transfer queues one replacement. Repeated requests
+-- must not keep a large log stuck on page one.
+function QT.RequestPartySnapshot()
+  previous=nil
+end
+
+local function pack(quests,compact)
+  local pages={""}
+  for _,q in ipairs(quests) do
+    local id=q.questID
+    if not issecretvalue(id) and id and id>0 and id<=999999999 then
+      local p=QT.PartyProgress(q)
+      local prefix=id..(p.ready and "=1" or "=0")
+      local entry=prefix..table.concat(p.counts,",")..";"
+      -- On overflow only, bound each entry to a third of a page. Even 40
+      -- unusually large quests then fit. Never truncate a list of targets.
+      if compact and #entry>PAGE/3 then
+        local totals=p.need<=99999 and (p.have.."/"..p.need) or ""
+        entry=prefix..totals..";"
       end
+      if #pages[#pages]+#entry>PAGE then
+        if #pages==MAX_PAGES then return end
+        pages[#pages+1]=""
+      end
+      pages[#pages]=pages[#pages]..entry
     end
+  end
+  return pages
+end
+
+-- Send at most one page per tick. After a long pause receivers will have
+-- dropped the partial batch, so start again using the current quest log.
+function QT.SendProgress(quests)
+  if pending and GetTime()-lastFull>BATCH_TTL then QT.ResetPartySync() end
+  if not pending then
+    local pages=pack(quests) or pack(quests,true)
+    if not pages then return end
     local signature=table.concat(pages)
     if previous==signature and GetTime()-lastFull<30 then return end
     previous,lastFull=signature,GetTime()
@@ -113,7 +135,7 @@ function QT.ReceiveProgress(peer,msg)
         or now-peer.restartAt>LOG_TTL+30 then return end
   end
   local batch=peer.batch
-  if batch and now-batch.at>MAX_PAGES+8 then batch=nil end
+  if batch and now-batch.at>BATCH_TTL then batch=nil end
   if batch and batch.gen==gen then
     if batch.n~=n or batch.pages[i] then return end
   elseif batch and not newer(gen,batch.gen) then return end
@@ -145,5 +167,5 @@ function QT.ProgressIncomplete(peer,now)
   return batch and not batch.requested and now-batch.at>=batch.n+4
 end
 
-function QT.ProgressDue() return GetTime()-lastFull>=30 end
+function QT.ProgressDue() return not previous or GetTime()-lastFull>=30 end
 function QT.ProgressPending() return pending~=nil end
