@@ -1163,7 +1163,8 @@ function QT.PartyClick(data)
     QT.SkipPartyWait(id,data.helpID)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then
-    if needsUpdate(QT.PartyMembers()) then QT.ResyncParty() end
+    local members=QT.PartyMembers()
+    if needsUpdate(members) then QT.ResyncParty(members) end
   elseif op=="overview" then page,selected,returnPage=id,nil,nil
   elseif op=="inspect" then returnPage,page,selected=page,nil,id
   elseif op=="cycle" then selected=id
@@ -1229,7 +1230,11 @@ function QT.PartyCommand(msg)
     end
     return
   end
-  if msg=="party resync" then QT.ResyncParty(); return end
+  if msg=="party resync" then
+    local members=QT.PartyMembers()
+    if members then QT.ResyncParty(members); QT.RefreshPartyRows() end
+    return
+  end
   if msg=="party next" and QT.partyDemo then QT.PartyClick({op="next"}); return end
   local live=msg=="party live" and 2 or tonumber(msg:match("^party live ([2-5])$"))
   if live and not IsInGroup() and not InCombatLockdown() then

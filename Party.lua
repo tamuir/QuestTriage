@@ -137,11 +137,11 @@ local function connected(unit,peer)
       QT.DiscardPeerProgress(peer)
       peer.id,peer.left,peer.at,peer.route=nil,nil,nil,nil
       peer.inn,peer.wait,peer.bindAt=nil,nil,nil
-      peer.backAt,peer.offline=nil,true
+      peer.syncAt,peer.offline=nil,true
     elseif online and peer.offline then
-      peer.offline,peer.backAt=nil,GetTime()
+      peer.offline,peer.syncAt=nil,GetTime()
       -- Normal traffic can fill the gap before the existing repair tick.
-      peer.firstDue=peer.backAt+4
+      peer.firstDue=peer.syncAt+4
     end
   end
   return online
@@ -219,7 +219,7 @@ local function coverIncomplete()
   local now=GetTime()
   for _,peer in pairs(peers) do
     if peer.batch then peer.batch.requested=true end
-    if peer.firstDue and (peer.backAt or now>=peer.firstDue) then peer.firstDue=nil end
+    if peer.firstDue and (peer.syncAt or now>=peer.firstDue) then peer.firstDue=nil end
   end
 end
 
@@ -315,7 +315,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       if msg:sub(1,2)=="S:" then
         peers[key]=peer
         if QT.ReceiveProgress(peer,msg) then
-          peer.backAt=nil
+          peer.syncAt=nil
           heard[key]=true
           refresh()
         end
@@ -337,7 +337,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         -- A route only applies to the current report. A sender without a
         -- nearby departure sends no R, so retire the previous confirmation.
         peer.id,peer.left,peer.at,peer.route=id,left,GetTime(),nil
-        peer.firstDue,peer.backAt=nil,nil -- older clients can report only a focus
+        peer.firstDue,peer.syncAt=nil,nil -- older clients can report only a focus
         if changed then checkDirections(); refresh() end
       else
         if not peer.at or GetTime()-peer.at>=30 then return end
@@ -358,8 +358,16 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
   end
 end
 
-function QT.ResyncParty()
+function QT.ResyncParty(members)
   if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
+  -- Only manual requests carry a roster. Give silent peers time to reply
+  -- without changing the status of anyone already providing fresh data.
+  if members then
+    for _,m in ipairs(members) do
+      local peer=peers[m.name]
+      if peer and m.participating and m.online and not m.active then peer.syncAt=GetTime() end
+    end
+  end
   coverIncomplete()
   if not lastRequest and not next(heard) then retryJoinAt=GetTime()+6 end
   lastRequest,lastSent,retrySync=GetTime(),-10,false
@@ -388,7 +396,7 @@ local function presence(unit,peer,now)
     local value=UnitLevel(unit)
     if not issecretvalue(value) and type(value)=="number" and value>0 then level=value end
   end
-  local syncing=peer.backAt and (now-peer.backAt<10 or
+  local syncing=peer.syncAt and (now-peer.syncAt<10 or
     (peer.batch and now-peer.batch.at<peer.batch.n+4))
   return online,near,log,id,inn,route,level,syncing
 end
@@ -438,7 +446,7 @@ function QT.PartyMembers(remember)
         m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(now-peer.bindAt)))
       end
       m.syncing=syncing
-      m.stale=not m.active and not syncing and (peer.at or peer.sequenceAt or peer.backAt)
+      m.stale=not m.active and not syncing and (peer.at or peer.sequenceAt or peer.syncAt)
     end
     list[i]=m
   end

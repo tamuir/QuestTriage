@@ -2038,6 +2038,15 @@ for size=2,5 do
   row,request=scan()
   assert(row.right=="Stale" and request)
   local sent=g.sent
+  qt.PartyClick(request)
+  qt.PartyClick(request)
+  assert(g.sent==sent+1 and g.queue[1].msg=="?")
+  assert(scan().right=="Syncing" and not select(2,scan()))
+  g.queue={}
+  g.now=g.now+10
+  qt.RefreshPartyRows()
+  assert(select(2,scan()),"silent retry never became available again")
+  sent=g.sent
   online=false
   qt.PartyClick(request)
   assert(g.sent==sent and not select(2,scan()))
