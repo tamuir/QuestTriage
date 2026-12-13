@@ -5,8 +5,20 @@ local SEQUENCES, LOG_TTL = 100000, 50
 local BATCH_TTL = MAX_PAGES+8
 local previous, lastFull, pending, index, generation = nil, -60
 
+local function recentSequence(peer,now)
+  return peer.sequenceAt and now-peer.sequenceAt<LOG_TTL
+end
+
 function QT.ProgressFresh(peer,now)
-  return peer.logAt and now-peer.logAt<LOG_TTL
+  return peer.log and recentSequence(peer,now)
+end
+
+-- A reconnect handshake must not make a delayed page eligible as a
+-- counter reset. Preserve only the latest sequence and its age.
+function QT.DiscardPeerProgress(peer)
+  if peer.batch then peer.sequence,peer.sequenceAt=peer.batch.gen,peer.batch.at end
+  peer.batch,peer.log,peer.signature=nil,nil,nil
+  peer.restartAt,peer.firstDue=nil,nil
 end
 local function count(n)
   if issecretvalue(n) or not n or type(n)~="number" then return 0 end
@@ -143,7 +155,7 @@ function QT.ReceiveProgress(peer,msg)
       or (body~="" and (body:sub(-1)~=";" or body:sub(1,1)==";" or body:find(";;"))) then return end
   local now=GetTime()
   if peer.sequence and not newer(gen,peer.sequence) then
-    if gen==peer.sequence or QT.ProgressFresh(peer,now) or not peer.restartAt
+    if gen==peer.sequence or recentSequence(peer,now) or not peer.restartAt
         or now-peer.restartAt>LOG_TTL+30 then return end
   end
   local batch=peer.batch
@@ -169,7 +181,7 @@ function QT.ReceiveProgress(peer,msg)
     peer.batch,peer.restartAt=nil,nil
     local signature=table.concat(batch.pages)
     local changed=signature~=peer.signature or not QT.ProgressFresh(peer,now)
-    peer.sequence,peer.log,peer.logAt,peer.signature=gen,batch.log,now,signature
+    peer.sequence,peer.log,peer.sequenceAt,peer.signature=gen,batch.log,now,signature
     return changed
   end
 end

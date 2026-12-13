@@ -134,11 +134,10 @@ local function connected(unit,peer)
   if issecretvalue(online) or online==nil then return false end
   if peer then
     if not online and not peer.offline then
-      if peer.batch then peer.sequence=peer.batch.gen end
-      peer.batch,peer.log,peer.logAt,peer.signature=nil,nil,nil,nil
+      QT.DiscardPeerProgress(peer)
       peer.id,peer.left,peer.at,peer.route=nil,nil,nil,nil
       peer.inn,peer.wait,peer.bindAt=nil,nil,nil
-      peer.firstDue,peer.restartAt,peer.backAt,peer.offline=nil,nil,nil,true
+      peer.backAt,peer.offline=nil,true
     elseif online and peer.offline then
       peer.offline,peer.backAt=nil,GetTime()
       -- Normal traffic can fill the gap before the existing repair tick.
@@ -236,7 +235,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
     local unit="party"..i
     local key=member(unit)
     if key and (key==sender or key==sender.."-"..GetNormalizedRealmName()) then
-      if msg~="X" and not connected(unit,peers[key]) then return end
+      if msg~="X" and msg~="Q:0:-1" and not connected(unit,peers[key]) then return end
       -- Discard withdrawals immediately, even during combat. For missed
       -- handshakes request fresh confirmation once sending is allowed.
       if msg~="X" and msg~="Q:0:-1" and restricted() then
@@ -439,7 +438,7 @@ function QT.PartyMembers(remember)
         m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(now-peer.bindAt)))
       end
       m.syncing=syncing
-      m.stale=not m.active and not syncing and (peer.at or peer.logAt or peer.backAt)
+      m.stale=not m.active and not syncing and (peer.at or peer.sequenceAt or peer.backAt)
     end
     list[i]=m
   end

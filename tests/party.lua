@@ -1917,6 +1917,28 @@ do
   assert(qt.PartyMembers()[1].log[101].ready and not qt.PartyFocus())
 end
 
+-- Reconnecting clients commonly ask for a resync on login. That request
+-- must not let an older delayed page pass the sequence check early.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local function receive(msg)
+    a:event("CHAT_MSG_ADDON","QTLevel1",msg,"PARTY","Player2-East")
+  end
+  receive("S:99999:1:1:101=15/5;")
+  receive("S:0:1:2:101=04/5;")
+  a.env.UnitIsConnected=function() return false end
+  a.qt.PartyTick()
+  a.env.UnitIsConnected=function() return true end
+  receive("?")
+  receive("S:99999:1:1:101=15/5;")
+  receive("S:0:2:2:102=1;")
+  assert(not a.qt.PartyMembers()[1].active,"reconnect revived old quest progress")
+  receive("S:1:1:1:101=03/5;")
+  assert(a.qt.PartyMembers()[1].log[101].left==2)
+end
+
 -- The first party request also covers receivers that noticed the same
 -- reconnect a tick later. Neither a roster shuffle nor a secret flag is a logout.
 do
