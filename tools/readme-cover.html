@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Quest Triage • README cover</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin:0; background:#0a1320; font-family:"Segoe UI",sans-serif; color:#fff1d0 }
+  main { position:relative; width:1200px; height:544px; overflow:hidden;
+    background:radial-gradient(ellipse at 48% 83%,#456a76 0,#1c4454 25%,transparent 63%),
+               linear-gradient(120deg,#081021 10%,#142a42 60%,#0b1829) }
+  svg { position:absolute; inset:0 }
+  header { display:flex; align-items:center; gap:18px; position:absolute; left:63px; top:57px;
+    font-weight:650; letter-spacing:4px; font-size:16px; color:#ffda86 }
+  header img { width:84px; height:84px; filter:drop-shadow(0 3px 13px #0009) }
+  h1,h2,p { position:absolute; margin:0; left:72px }
+  h1 { top:153px; font: bold 83px/1.05 Georgia,serif; letter-spacing:-2px; word-spacing:4px;
+    color:#ffe9b4; text-shadow:0 5px 18px #071327aa }
+  h2 { top:257px; font:italic 59px/1 Georgia,serif; color:#82f3da; letter-spacing:-1px }
+  p { top:352px; left:76px; color:#e2edf4; font-size:21px; font-weight:600; letter-spacing:1px }
+  b { color:#ffd580; padding:0 14px; font-size:14px; vertical-align:3px }
+  aside { position:absolute; right:54px; top:37px; padding:6px; border:1px solid #d3b275;
+    background:#0a1625; box-shadow:0 18px 38px #040819ad,0 0 75px #59ead323 }
+  aside img { display:block }
+  aside::before,aside::after { position:absolute; content:""; top:50%; width:10px; height:10px;
+    background:#edc16d; border:2px solid #162333; transform:rotate(45deg) }
+  aside::before { left:-8px } aside::after { right:-8px }
+</style>
+<main>
+<svg viewBox="0 0 1200 544" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="glow">
+      <stop stop-color="#ffdb7e" stop-opacity=".55"/><stop offset="1" stop-color="#ffad4b" stop-opacity="0"/>
+    </radialGradient>
+    <path id="pine" d="M0 0 -6 17 -3 16 -10 28 -5 26 -15 40 -8 37 -18 55 -10 51 -22 69 -3 64 -2 77 2 77 3 64 22 69 10 51 18 55 8 37 15 40 5 26 10 28 3 16 6 17Z"/>
+    <path id="star" d="M0 -10 1.7 -2 8 0 1.7 2 0 10 -1.7 2 -8 0 -1.7 -2Z"/>
+  </defs>
+  <g id="stars" fill="#fff7cb"></g>
+  <g fill="#ffe4a0"><use href="#star" x="596" y="94"/><use href="#star" x="655" y="200"/></g>
+  <g fill="none" stroke="#85d9ce" opacity=".16">
+    <circle cx="932" cy="271" r="346"/><circle cx="932" cy="271" r="339" stroke-dasharray="1 9" stroke-width="6"/>
+    <circle cx="932" cy="271" r="316"/>
+  </g>
+  <path fill="#295467" d="M0 444 188 398 271 422 379 387 435 404 551 314 569 320 645 245 784 377 862 323 1200 405V544H0Z"/>
+  <path fill="#59808a" opacity=".65" d="M567 323 645 245 708 306 665 283 643 263 631 301 621 293 594 319 609 295Z"/>
+  <path fill="#183c50" d="M0 398 115 431 227 439 325 404 370 424 512 370 538 376 609 343 682 371 816 321 1200 356V544H0Z"/>
+  <path fill="#102b3e" d="M0 454 125 432 345 458 485 407 605 421 767 369 1200 393V544H0Z"/>
+  <g id="woods"></g>
+  <path fill="#081523" d="M0 462Q140 514 255 492T525 483Q710 510 851 460L1200 406V544H0Z"/>
+  <path d="M-16 528 Q72 506 159 465 T313 449 Q394 488 478 452 T631 400 Q661 393 694 405" fill="none" stroke="#ecc679" stroke-width="2.4" stroke-dasharray="2 8" stroke-linecap="round"/>
+  <g stroke="#ecc679" fill="#14263a" stroke-width="2"><circle cx="159" cy="465" r="7"/><circle cx="392" cy="468" r="7"/></g>
+  <circle cx="631" cy="400" r="48" fill="url(#glow)"/>
+  <path fill="#ffda85" d="M631 388 642 400 631 412 620 400Z"/>
+  <path d="M631 394 637 400 631 406 625 400Z" fill="#785023"/>
+</svg>
+<header><img src="../media/logo-512.png" alt="">WORLD OF WARCRAFT · FOREVER</header>
+<h1>Quest Triage</h1>
+<h2>Level together.</h2>
+<p>Solo <b>◆</b> Duos <b>◆</b> Parties of 3–5</p>
+<aside><img src="../docs/images/party-trio.png" alt="Quest Triage tracker with three players in the party preview"></aside>
+</main>
+<script>
+  // Fixed seed keeps the night sky and pine silhouettes the same on every export.
+  let seed=14;
+  function random() { seed=seed*16807%2147483647; return seed/2147483647 }
+  for (let i=0;i<270;i++) {
+    const x=random()*1200, y=random()*400;
+    if(x>45 && x<570 && y>40) continue;
+    document.getElementById('stars').insertAdjacentHTML('beforeend',
+      '<circle cx="'+x+'" cy="'+y+'" r="'+(0.4+random())+'" opacity="'+(.22+.56*random())+'"/>');
+  }
+  for (const [base,color] of [[466,'#102b3e'],[508,'#0b1c2c'],[565,'#081523']]) {
+    const woods=document.getElementById('woods');
+    for (let x=-10;x<1220;x+=5+random()*16) {
+      const height=(25+random()*38)*(x<55||x>540?1.65:1);
+      const y=base-height+13*Math.sin(x*.019)-Math.max(0,x-370)*.09;
+      woods.insertAdjacentHTML('beforeend','<use href="#pine" fill="'+color+'" transform="translate('+x+' '+y+') scale('+height/77+')"/>');
+    }
+  }
+</script>
+</html>

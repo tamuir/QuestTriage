@@ -27,6 +27,23 @@ and other players' names stay out.
 A shot keeps one window plus the tooltip over it: Settings, else the world map, else the panel. Retaking a name
 replaces its old record.
 
+## Refresh the party gallery
+
+Use a solo character out of combat on the current build. Expand the tracker with **+**. Capture only the addon, at native resolution, leaving the **Party preview** label visible. Keep chat, player names and other trackers out of frame.
+
+| File in `docs/images/` | In-game view | Bounds |
+| --- | --- | --- |
+| `party-duo.png` | `/questtriage party demo 2 13` | Party section through **Exit demo** |
+| `party-trio.png` | `/questtriage party demo 3 2` | Tracker title through **Exit demo** |
+| `party-five.png` | `/questtriage party demo 5 5` | Party section through **Exit demo** |
+| `solo-tracker.png` | `/questtriage party stop` | Whole tracker |
+
+The trio and five-player previews can use objectives from your quest log. Check the names, counts and meeting point against the README captions after each capture.
+
+### Render the cover
+
+Open [readme-cover.html](readme-cover.html) in Chrome on Windows. The page uses the logo and the trio screenshot directly. Capture the 1200 × 544 viewport at 100% zoom and device scale 1 as `docs/images/cover.png`. The illustration uses a fixed seed. No remote fonts or external images are needed.
+
 ## Releases
 
 `release.sh` builds `QuestTriage-v<version>.zip` (the `.toc`, the Lua files it lists, the icon and the license) and
