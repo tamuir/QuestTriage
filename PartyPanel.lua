@@ -24,7 +24,7 @@ end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
-  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"]}
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
 
 -- Use local labels and numeric goals. No simulated values reach the real quest log.
@@ -647,6 +647,10 @@ function QT.PartyRows(quests,plan,heroID)
     elseif d.scene==10 and not d.resolved then
       action(rows,L["Catch up · %s"]:format(d.title),"practice",L["Back in sync"],{L["First finish %s"]:format(d.title)})
     end
+    if d.scene==11 then
+      action(rows,d.resolved and L["Resume automatic route"] or L["Prioritize this quest"],"practicePriority",nil,
+        {d.title,L["Practice only. Your real route stays unchanged."]})
+    end
     if d.scene==7 then rows[#rows+1]={style="note",text=L["Flight unconfirmed. Stay together on foot."]} end
     action(rows,L["Next scenario"].."  ›","next")
     rows[#rows].half=1
@@ -678,6 +682,9 @@ function QT.PartyClick(data)
     if op=="fold" then
       local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
       QT.partyDemo[key]=not QT.partyDemo[key]
+    elseif op=="practicePriority" and QT.partyDemo.scene==11 then
+      if QT.partyDemo.resolved then QT.partyDemo.resolved=nil
+      else QT.partyDemo.resolved=L["Priority active"] end
     elseif op=="practice" and not QT.partyDemo.live then
       QT.partyDemo.resolved=id
     elseif QT.partyDemo.live then

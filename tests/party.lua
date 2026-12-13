@@ -287,7 +287,7 @@ local function checkLayout(size,compact)
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
   cmd("party demo "..size)
-  for scene=1,10 do
+  for scene=1,11 do
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
     assert(rows[2].text=="The Hunt" and #rows>=size+4)
@@ -334,6 +334,23 @@ local function checkLayout(size,compact)
       if scene==4 then assert(result[size+2].right~="Not listed") end
       if scene==5 then assert(not result[size+2].text:find("Far")) end
     end
+    if scene==11 then
+      local function practice(label)
+        for _,button in ipairs(p.env.buttons) do
+          if button:IsShown() and button.kind=="party" and button.data.op=="practicePriority" then
+            assert(p.qt.PartyRows()[size+4].text==label)
+            button:OnClick("LeftButton")
+            assert(not p.qt.partyPriority and p.qt.lastSpecs[1]==original and not original.partyHint)
+            return
+          end
+        end
+        error("missing practice priority button")
+      end
+      practice("Prioritize this quest")
+      assert(p.qt.PartyRows()[size+3].text=="Priority active")
+      practice("Resume automatic route")
+      assert(p.qt.PartyRows()[size+3].text=="Automatic route")
+    end
     local left,right
     for _,button in ipairs(p.env.buttons) do
       if button:IsShown() and button.kind=="party" then
@@ -350,6 +367,8 @@ local function checkLayout(size,compact)
   assert(#p.qt.lastSpecs==3 and p.qt.lastSpecs[1]==original and p.qt.lastSpecs.fightIndex==3)
   cmd("party demo "..size.." 5")
   assert(p.qt.partyDemo.scene==5 and not p.qt.partyDemo.resolved)
+  cmd("party demo "..size.." 11")
+  assert(p.qt.partyDemo.scene==11 and p.qt.PartyRows()[size+4].text=="Prioritize this quest")
   cmd("party stop")
   assert(g.sent==0 and not p.db.sharePlan and not p.qt.partyDemo and not p.env.QuestTriageFrame:IsShown())
 end

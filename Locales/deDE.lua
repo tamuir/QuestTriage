@@ -436,6 +436,9 @@ L["Advances simulated players only."] = "Nur simulierte Spieler erhalten Fortsch
 L["Accept a quest with a tracked objective."] = "Nimm eine Quest mit einem verfolgten Ziel an."
 
 L["Route to pickup"] = "Zur Questannahme"
+L["Automatic route"] = "Automatische Route"
+L["Priority active"] = "Priorität aktiv"
+L["Practice only. Your real route stays unchanged."] = "Nur zur Übung. Deine echte Route bleibt unverändert."
 L["Prioritize this quest"] = "Diese Quest bevorzugen"
 L["Changes your route until hand-in or until nobody else reports this quest."] = "Ändert deine Route bis zur Abgabe oder bis niemand sonst diese Quest meldet."
 L["You still accept and turn in quests yourself."] = "Quests nimmst du weiterhin selbst an und gibst sie selbst ab."
