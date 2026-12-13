@@ -910,7 +910,8 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
         if db.hidden[job.id] or db.deferred[job.id] then job.partyListed=nil end
         -- Revalidate on each refresh. A quest removed from our log must
         -- never turn into an instruction to pick it up again.
-        if choice and choice.id==job.id and job.partyListed and (held[job.id] or choice.pickup) then
+        if choice and choice.id==job.id and job.partyListed
+            and (held[job.id] or (choice.pickup and not QT.PartyPickupBlocker(job.id))) then
           local route=QT.PlanTrips({job},origin,travel,db.committed)
           if route then route.partyPriority=job.id; return route end
         end

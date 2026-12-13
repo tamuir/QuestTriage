@@ -405,6 +405,10 @@ L["While solo and out of combat, try /questtriage party demo 2–5."] = "Allein 
 
 L["Leader · %s"] = "Anführer · %s"
 L["Requires level %d"] = "Benötigt Stufe %d"
+L["Hidden on this character."] = "Für diesen Charakter ausgeblendet."
+L["Already completed on this character."] = "Mit diesem Charakter bereits abgeschlossen."
+L["Complete one of the prerequisite quests first."] = "Schließe zuerst eine der Vorquests ab."
+L["Your quest log is full."] = "Dein Questlog ist voll."
 L["First finish %s"] = "Zuerst %s abschließen"
 
 L["Coordinate hearthstones"] = "Ruhesteine abstimmen"

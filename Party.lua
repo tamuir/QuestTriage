@@ -359,6 +359,50 @@ function QT.PartyMembers(remember)
   return list
 end
 
+-- Resolve names locally and only for visible entries or prerequisites.
+function QT.PartyQuestTitle(id)
+  local catalog=QT.RouteQuests[id]
+  if catalog and catalog.title then return catalog.title end
+  local title=C_QuestLog.GetTitleForQuestID and C_QuestLog.GetTitleForQuestID(id)
+  if not issecretvalue(title) and type(title)=="string" and title~="" then return title end
+end
+
+-- Known reasons on this character only. No reason means unknown, never
+-- a promise that the NPC will offer the quest or a share will succeed.
+function QT.PartyPickupBlocker(id,byID)
+  if QuestTriageCharDB.hidden[id] then return L["Hidden on this character."] end
+  if InCombatLockdown() then return end
+  local completed=C_QuestLog.IsQuestFlaggedCompleted
+  local done=completed and completed(id)
+  if issecretvalue(done) then return end
+  if done then return L["Already completed on this character."],true end
+  local q=QT.RouteQuests[id]
+  if q and q.min and q.min>UnitLevel("player") then return L["Requires level %d"]:format(q.min) end
+  if q and completed then
+    for _,req in ipairs(q.all or {}) do
+      local met=completed(req)
+      if issecretvalue(met) then return end
+      if not met then
+        local held=byID and byID[req]
+        return L["First finish %s"]:format(held and held.title or QT.PartyQuestTitle(req) or "#"..req)
+      end
+    end
+    if q.any and #q.any>0 then
+      local met
+      for _,req in ipairs(q.any) do
+        met=completed(req)
+        if issecretvalue(met) then return end
+        if met then break end
+      end
+      if not met then return L["Complete one of the prerequisite quests first."] end
+    end
+  end
+  local _,count=C_QuestLog.GetNumQuestLogEntries()
+  if not issecretvalue(count) and count and count>=C_QuestLog.GetMaxNumQuestsCanAccept() then
+    return L["Your quest log is full."]
+  end
+end
+
 -- A personal, session-only choice. Require a fresh full report, even
 -- if the button was drawn before a withdrawal or a mode change.
 function QT.PartyChoice(id,members)
@@ -373,7 +417,7 @@ end
 function QT.SetPartyPriority(id)
   if not id then QT.partyPriority=nil; return true end
   local choice=QT.PartyChoice(id,QT.PartyMembers())
-  if not choice then return false end
+  if not choice or (choice.pickup and QT.PartyPickupBlocker(id)) then return false end
   QT.partyPriority=choice
   QT.catchTarget,QT.catchUp=nil,nil
   return true

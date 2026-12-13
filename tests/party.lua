@@ -739,6 +739,51 @@ do
   assert(offers==1)
 end
 
+-- Explain local pickup blockers without asking a teammate for quest text
+-- or treating a missing log entry as proof of eligibility.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=a.qt
+  local api=a.env.C_QuestLog
+  local done={[201]=true}
+  local titles={[202]="Grove", [204]="Cache", [205]="SECRET"}
+  local lookups=0
+  api.GetTitleForQuestID=function(id) lookups=lookups+1; return titles[id] end
+  api.IsQuestFlaggedCompleted=function(id) return done[id] end
+  a.env.UnitLevel=function() return 12 end
+  qt.RouteQuests[203]={title="Gates",min=14,all={202}}
+  b.qt.lastQuests={{questID=201},{questID=203},{questID=204},{questID=205}}
+  b.qt.PartyTick(); g:flush()
+  local sent=g.sent
+  qt.PartyRows({})
+  assert(lookups==0)
+  qt.PartyClick({op="fold",value=false})
+  qt.PartyClick({op="overview",value=1})
+  local function details()
+    local result={}
+    for _,r in ipairs(qt.PartyRows({})) do
+      if r.style=="crew" then result[r.text]=table.concat(r.tip," ") end
+    end
+    return result
+  end
+  local first=details()
+  assert(first["#201"]:find("Already completed") and first.Gates:find("Requires level 14"))
+  assert(first.Cache and first["#205"] and not first.SECRET)
+  a.env.UnitLevel=function() return 14 end
+  assert(details().Gates:find("First finish Grove"))
+  done[202]=true
+  qt.RouteQuests[203].any={210,211}
+  assert(details().Gates:find("one of the prerequisite quests"))
+  done[211]=true
+  api.GetNumQuestLogEntries=function() return 40,40 end
+  assert(details().Gates:find("Your quest log is full"))
+  a.db.hidden[204]=true
+  assert(details().Cache:find("Hidden on this character"))
+  assert(g.sent==sent)
+end
+
 -- A small shared-work preference should resolve a close call without changing XP or time.
 do
   local g=party(2)
@@ -1441,7 +1486,13 @@ for size=2,5 do
   offers={offer}
   qt.Render()
   assert(not qt.partyPriority and qt.activePlan.jobs[1].id==101,"retook an abandoned priority")
+  assert(qt.SetPartyPriority(110))
+  a.env.C_QuestLog.IsQuestFlaggedCompleted=function(id) return id==110 end
+  qt.Render()
+  assert(not qt.partyPriority and not qt.SetPartyPriority(110),"stale offer survived hand-in")
+  a.env.C_QuestLog.IsQuestFlaggedCompleted=noop
   a.env.C_QuestLog.GetNumQuestLogEntries=function() return 40,40 end
+  assert(not qt.SetPartyPriority(110),"stale button ignored a full quest log")
   qt.Render()
   assert(not qt.SetPartyPriority(110),"full log offered a pickup")
 end

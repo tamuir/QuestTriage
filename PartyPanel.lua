@@ -118,20 +118,12 @@ local function catchUp(rows,members,byID)
   for _,m in ipairs(members) do
     local id=m.id
     local q=m.leader and id and not byID[id] and QT.RouteQuests[id]
-    if q and not C_QuestLog.GetLogIndexForQuestID(id) and not C_QuestLog.IsQuestFlaggedCompleted(id) then
-      local hint=L["Leader · %s"]:format(q.title)
-      local tip={hint}
-      if q.min and q.min>UnitLevel("player") then
-        hint=L["Requires level %d"]:format(q.min)
-      else
-        for _,req in ipairs(q.all or {}) do
-          if not C_QuestLog.IsQuestFlaggedCompleted(req) then
-            local before=QT.RouteQuests[req] or byID[req]
-            if before then hint=L["First finish %s"]:format(before.title) end
-            break
-          end
-        end
-      end
+    if q and not QuestTriageCharDB.hidden[id] and not C_QuestLog.GetLogIndexForQuestID(id) then
+      local reason,completed=QT.PartyPickupBlocker(id,byID)
+      if completed then return end
+      local leader=L["Leader · %s"]:format(q.title)
+      local hint=reason or leader
+      local tip={leader}
       local route=QT.catchUp
       if route and route.target==id and QuestTriageDB.opts.style=="power" then
         if QT.catchTarget==id then
@@ -388,7 +380,12 @@ local function overview(rows,log,members)
   for i=(page-1)*4+1,math.min(page*4,#entries) do
     local q=entries[i]
     local choice=QT.PartyChoice(q.id,members)
-    if not q.mine then q.tip[#q.tip+1]=L["Not in your visible log"] end
+    if not q.mine then
+      if q.title=="#"..q.id then q.title=QT.PartyQuestTitle(q.id) or q.title end
+      local blocker=QT.PartyPickupBlocker(q.id)
+      if blocker then choice=nil end
+      q.tip[#q.tip+1]=blocker or L["Not in your visible log"]
+    end
     for _,m in ipairs(members) do
       if q.mine and m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
       if m.id==q.id then q.tip[#q.tip+1]=L["Current route · %s"]:format(m.name) end
@@ -558,7 +555,7 @@ function QT.PartyRows(quests,plan,heroID)
   end
   local choice=not d and not waiting and not QT.partyPriority and selected and QT.PartyChoice(selected,members)
   local pickup=choice or (not d and not selected and QT.partyPriority)
-  if pickup and pickup.pickup and not byID[pickup.id] then
+  if pickup and pickup.pickup and not byID[pickup.id] and not QT.PartyPickupBlocker(pickup.id) then
     rows[#rows+1]={style="note",text=pickup.title}
     rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
     for _,m in ipairs(members) do
