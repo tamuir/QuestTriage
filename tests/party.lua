@@ -288,10 +288,14 @@ local function checkLayout(size,compact)
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
   cmd("party demo "..size)
-  for scene=1,13 do
+  for scene=1,14 do
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
-    assert(rows[2].text==(scene==12 and "Training quest · Level 17" or scene==13 and "Training quest" or "The Hunt") and #rows>=size+4)
+    if scene==14 then
+      assert(rows[2].text=="At the quest giver" and #rows==8)
+    else
+      assert(rows[2].text==(scene==12 and "Training quest · Level 17" or scene==13 and "Training quest" or "The Hunt") and #rows>=size+4)
+    end
     local specs=p.qt.lastSpecs
     assert(specs[1]==original and specs[2].text=="Real route" and specs[3].style=="header")
     assert(specs[specs.fightIndex].text=="Real log")
@@ -373,6 +377,28 @@ local function checkLayout(size,compact)
       if scene==2 then assert(result[2].right==size.."/"..size.." ready") end
       if scene==4 then assert(result[size+2].right~="Not listed") end
       if scene==5 then assert(not result[size+2].text:find("Far")) end
+    end
+    if scene==14 then
+      local function click(label)
+        for _,w in ipairs(p.env.buttons) do
+          if w:IsShown() and w.kind=="party" and w.data.op=="practicePickup" then
+            assert(w.text.label==label)
+            w:OnClick("LeftButton")
+            assert(p.qt.lastSpecs[1]==original and not original.partyHint and not p.qt.partyPriority)
+            assert(g.sent==0 and not p.db.sharePlan and #p.qt.lastQuests==2)
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing pickup practice button")
+      end
+      assert(rows[5].text=="Pick up here · Training quest" and rows[5].right=="+1 more")
+      assert(rows[5].tip[1]:find("Arwyn") and #rows[5].tip==2)
+      local nextQuest=click("Practice pickup")
+      assert(nextQuest[2].right=="1/2" and nextQuest[3].right=="Accepted")
+      assert(nextQuest[5].text=="Pick up here · Scout the Trail" and nextQuest[5].right=="1 nearby")
+      local done=click("Practice pickup")
+      assert(done[2].right=="2/2" and done[4].tone=="mint" and done[5].text=="Back in sync")
+      assert(click("Reset preview")[2].right=="0/2")
     end
     if scene==13 then
       local function choose(label)

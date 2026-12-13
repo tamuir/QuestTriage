@@ -26,7 +26,7 @@ end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
-  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"],L["Before leaving"]}
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"],L["Before leaving"],L["At the quest giver"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
 local trainingLevel=17
 
@@ -424,14 +424,9 @@ function QT.ClosePartyGiver(event)
   QT.RefreshPartyRows()
 end
 
-local function giverRow(quests,members,heroID)
-  if not giver then return end
-  local guid=UnitGUID("npc")
-  if issecretvalue(guid) or guid~=giver.guid then giver=nil; return end
-  local list,blocked=QT.PartyGiverChoices(giver.offered,quests,members)
-  if not list then return end
+local function offerNote(offered,list,heroID,blocked)
   local titles,tip={},{}
-  for _,title in pairs(giver.offered) do
+  for _,title in pairs(offered) do
     if title then titles[title]=(titles[title] or 0)+1 end
   end
   for _,item in ipairs(list) do
@@ -454,6 +449,43 @@ local function giverRow(quests,members,heroID)
   end
   local right=more>0 and L["+%d more"]:format(more) or L["%d nearby"]:format(#first.names)
   return {style="note",text=text,right=right,tip=tip,tone=blocked and "amber" or "mint"}
+end
+
+local function giverRow(quests,members,heroID)
+  if not giver then return end
+  local guid=UnitGUID("npc")
+  if issecretvalue(guid) or guid~=giver.guid then giver=nil; return end
+  local list,blocked=QT.PartyGiverChoices(giver.offered,quests,members)
+  if list then return offerNote(giver.offered,list,heroID,blocked) end
+end
+
+local function demoNavigation(rows)
+  action(rows,L["Next scenario"].."  ›","next")
+  rows[#rows].half=1
+  action(rows,L["Exit demo"],"stop")
+  rows[#rows].half=2
+  return rows
+end
+
+-- Fictional pickups live entirely in the preview. Share only the renderer
+-- with the live NPC hint, so practice never reads or selects a real offer.
+local function giverPreview(rows,d)
+  local picked=d.pickups or 0
+  local titles={L["Training quest"],L["Scout the Trail"]}
+  local offers={}
+  rows[2]={style="zone",text=L["At the quest giver"],right=picked.."/2"}
+  for i,title in ipairs(titles) do
+    local players={}
+    for j=1,(i==1 and d.size-1 or 1) do players[j]=names[j] end
+    local accepted=i<=picked
+    rows[#rows+1]={style="crew",text=title,right=accepted and L["Accepted"] or L["Not listed"],
+      tip={table.concat(players,", ")},tone=accepted and "mint" or "amber"}
+    if not accepted then offers[#offers+1]={id=i,title=title,names=players} end
+  end
+  rows[#rows+1]=offers[1] and offerNote(titles,offers) or {style="note",text=L["Back in sync"]}
+  action(rows,picked<2 and L["Practice pickup"] or L["Reset preview"],"practicePickup",(picked+1)%3,
+    {L["At the quest giver"],L["Practice only. Your real route stays unchanged."]})
+  return demoNavigation(rows)
 end
 
 local function priorityTip(choice)
@@ -683,6 +715,7 @@ function QT.PartyRows(quests,plan,heroID)
     action(rows,L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
     rows[1].style,rows[1].right,rows[1].folded="header",d.scene.."/"..#scenes,previewFolded(d) or false
     if rows[1].folded then return rows end
+    if d.scene==14 then return giverPreview(rows,d) end
     local title=d.scene==12 and (L["Training quest"].." · "..L["Level %d"]:format(trainingLevel)) or d.title
     if d.scene==13 then title=L["Training quest"] end
     rows[2]={style="zone",text=title,tip={title,scenes[d.scene]}}
@@ -893,10 +926,7 @@ function QT.PartyRows(quests,plan,heroID)
         {d.title,L["Practice only. Your real route stays unchanged."]})
     end
     if d.scene==7 then rows[#rows+1]={style="note",text=L["Flight unconfirmed. Stay together on foot."]} end
-    action(rows,L["Next scenario"].."  ›","next")
-    rows[#rows].half=1
-    action(rows,L["Exit demo"],"stop")
-    rows[#rows].half=2
+    return demoNavigation(rows)
   else
     if mode~="independent" and QuestTriageCharDB.shareHearth then
       hearthRows(rows,members,QT.HearthState())
@@ -927,6 +957,8 @@ function QT.PartyClick(data)
       QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
       QT.partyDemo.practiceChain=op=="practiceChain"
+    elseif op=="practicePickup" and QT.partyDemo.scene==14 then
+      QT.partyDemo.pickups=id
     elseif op=="practiceLeave" and QT.partyDemo.scene==13 then
       QT.partyDemo.leaving,QT.partyDemo.resolved=id,nil
     elseif op=="practiceLevel" and QT.partyDemo.scene==12 then
@@ -941,7 +973,7 @@ function QT.PartyClick(data)
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
-      QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.leaving=nil,nil,nil
+      QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.leaving,QT.partyDemo.pickups=nil,nil,nil,nil
       QT.partyDemo.practiceChain,QT.partyDemo.practicePin,QT.partyDemo.practiceLevel=nil,nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
