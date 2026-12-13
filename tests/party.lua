@@ -1328,6 +1328,40 @@ for size=2,5 do
   assert(not plan(both).groupXP,"expired logs affected the score")
 end
 
+-- A projected chain must only get the bonus on its shared part. Another
+-- player's unrelated route is not evidence that they lack the parent.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=a.qt
+  qt.MapLocation=function(_,x) return at(x*1000) end
+  a.env.C_QuestLog.IsQuestFlaggedCompleted=noop
+  a.env.C_QuestLog.GetLogIndexForQuestID=noop
+  a.env.C_QuestLog.GetQuestTagInfo=noop
+  qt.RouteQuests[310]={title="Road",min=12,level=17,races=0,faction="H",xp=100,closedBy=311,
+    giver={1,5,1,"Guide"},camps={},finish={1,7,1,"Scout"}}
+  qt.RouteQuests[311]={title="Pass",min=12,level=17,races=0,faction="H",xp=300,all={310},
+    giver={1,7,1,"Scout"},camps={},finish={1,8,1,"Guard"}}
+  local me={level=16}
+  local function score()
+    local plan=qt.BuildPowerPlan(me,qt.Triage({},me),{{questID=310}},at(0),{speed=7,edges={}})
+    assert(#plan.jobs==2 and plan.xp==400 and plan.groupXP==500)
+    return plan.score*plan.seconds/plan.xp
+  end
+  b.level=14
+  b.qt.lastQuests={{questID=310}}
+  b.qt.PartyTick(); c:report(999,5); g:flush()
+  assert(math.abs(score()-1)<0.00001)
+  b.level=15
+  assert(math.abs(score()-1.1875)<0.00001)
+  c.qt.lastQuests={{questID=999}}
+  c.qt.PartyTick(); g:flush()
+  assert(math.abs(score()-1.09375)<0.00001)
+end
+
 -- Both quests are halfway done. North needs different targets per player,
 -- while South lets everyone finish on the same targets in one pass.
 for size=2,5 do
@@ -1703,6 +1737,7 @@ for size=2,5 do
   local offers={offer}
   qt.PickupItinerary=noop
   qt.QuestFinisher=function() return offer.finish end
+  b.level=13
   b.qt.lastQuests={{questID=110,objectives={{have=4,need=8}}},{questID=120}}
   b.qt.PartyTick(); b:report(110,4); g:flush()
   a.env.QuestTriageFrame:Show()
@@ -1740,6 +1775,7 @@ for size=2,5 do
   click("overview",1)
   local other=row("inspect",110)
   assert(other and other.text=="Old Mine" and table.concat(other.tip," "):find("Current route"))
+  assert(table.concat(other.tip," "):find("above the usual range for level 13"))
   assert(not row("inspect",120),"offered a route without a local trip")
   click("inspect",110)
   assert(row("priority").text=="Route to pickup" and row("priority").right:find("min"))
@@ -1748,8 +1784,11 @@ for size=2,5 do
   assert(plans==1 and not qt.partyPriority,"inspecting changed the plan")
   click("priority")
   assert(qt.activePlan.steps[1].key=="pickq:110" and row("resume"))
+  assert(qt.activePlan.jobs[1].partyFit==0,"manual choice bypassed the difficulty check")
   if qt.lastSpecs[2].folded then click("fold") end
   assert(qt.lastSpecs[4].text=="Old Mine" and qt.lastSpecs[6].right=="4/8","displayed an unrelated quest during pickup")
+  assert(qt.lastSpecs[6].tone=="amber")
+  b.level=14
   assert(#log==1 and g.sent==sent)
   a.env.QuestTriageDB.opts.compact=true
   qt.PartyLayoutChanged(true)
@@ -1759,6 +1798,7 @@ for size=2,5 do
   log[2]={questID=110,title=offer.title,level=16,loc=at(650),xp=150,objectives={{have=2,need=8}}}
   qt.Render()
   assert(qt.activePlan.steps[1].key=="do:110" and not qt.partyPriority.pickup)
+  assert(qt.activePlan.jobs[1].partyFit==1)
   click("resume")
   assert(qt.activePlan.jobs[1].id==101 and not qt.partyPriority)
   click("fold")
