@@ -47,6 +47,7 @@ local function party(size)
         UnitFullName=function(token) local u=unit(token); if u then return u.name,u.realm end end,
         UnitIsGroupLeader=function(token) return (token=="player" and p or unit(token))==group.leader end,
         UnitInRange=function(token) return not unit(token).far,true end,
+        UnitLevel=function(token) return (token=="player" and p or unit(token)).level end,
         InCombatLockdown=function() return p.combat end, issecretvalue=function(v) return v=="SECRET" end,
         StaticPopup_Show=function(id) p.prompts=p.prompts+1; p.popup=id end,
         StaticPopup_Visible=function(id) return p.popup==id end,
@@ -1127,6 +1128,15 @@ do
     assert(not qt.PartyStateChanged(),"unchanged status retriggered planning")
   end
   assert(not qt.PartyStateChanged())
+  b.level=12; changed(true)
+  assert(qt.PartyMembers()[1].level==12)
+  b.level=13; changed(true)
+  b.level="SECRET"; changed(true)
+  for _,unknown in ipairs({0,-1,"?",false}) do
+    b.level=unknown
+    assert(not qt.PartyMembers()[1].level and not qt.PartyStateChanged(),"invalid level triggered planning")
+  end
+  b.level=14; changed(true)
   b.far=true; changed(false)
   b.far=false; changed(true)
   online=false; changed(false)

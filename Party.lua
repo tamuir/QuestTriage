@@ -305,7 +305,13 @@ local function presence(unit,peer,now)
   local id=peer.at and now-peer.at<30 and peer.id or nil
   local inn=peer.bindAt and now-peer.bindAt<25 and peer.inn>0 and peer.inn or nil
   local route=peer.route and now-peer.route.at<=45 and peer.route.signature or nil
-  return online,near,log,id,inn,route
+  -- Only use a locally visible level alongside a current report.
+  local level
+  if log or id then
+    local value=UnitLevel(unit)
+    if not issecretvalue(value) and type(value)=="number" and value>0 then level=value end
+  end
+  return online,near,log,id,inn,route,level
 end
 
 -- Compare the last drawn flags, IDs and flight confirmation. Never keep a
@@ -318,9 +324,9 @@ function QT.PartyStateChanged()
     local peer=peers[member(unit)]
     if peer and peer.display then
       local view=peer.display
-      local online,near,log,id,inn,route=presence(unit,peer,now)
+      local online,near,log,id,inn,route,level=presence(unit,peer,now)
       if view.online~=online or view.log~=(log~=nil) or view.id~=id or view.inn~=inn or view.route~=route
-          or ((log or id) and view.near~=near) then return true end
+          or view.level~=level or ((log or id) and view.near~=near) then return true end
     end
   end
   return false
@@ -335,17 +341,17 @@ function QT.PartyMembers(remember)
     local unit="party"..i
     local key=member(unit)
     local peer=peers[key]
-    local online,near,log,id,inn,route=presence(unit,peer,now)
+    local online,near,log,id,inn,route,level=presence(unit,peer,now)
     local leader=UnitIsGroupLeader(unit)
     local m={name=key or unit,online=online,participating=heard[key],leader=not issecretvalue(leader) and leader,near=near}
     if remember and peer then
       local view=peer.display or {}
       view.online,view.near,view.log,view.id,view.inn=online,near,log~=nil,id,inn
-      view.route=route
+      view.route,view.level=route,level
       peer.display=view
     end
     if online and peer then
-      m.log,m.id,m.active=log,id,log or id
+      m.log,m.id,m.active,m.level=log,id,log or id,level
       if id then m.left=peer.left end
       if inn then
         m.inn=inn
