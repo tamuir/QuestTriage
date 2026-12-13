@@ -44,6 +44,17 @@ The trio and five-player previews can use objectives from your quest log. Check 
 
 Open [readme-cover.html](readme-cover.html) in Chrome on Windows. The page uses the logo and the trio screenshot directly. Capture the 1200 × 544 viewport at 100% zoom and device scale 1 as `docs/images/cover.png`. The illustration uses a fixed seed. No remote fonts or external images are needed.
 
+### Render the mode artwork
+
+Open [gallery.html](gallery.html) in the same browser. Append the fragment below to show one mode at a time. Capture the viewport at the listed size with device scale 1.
+
+| Fragment | Viewport | Destination |
+| --- | --- | --- |
+| `#duo` | 1000 × 356 | `docs/images/duo-play.png` |
+| `#solo` | 1000 × 550 | `docs/images/solo-play.png` |
+
+Keep the embedded screenshots and their captions in sync with the [gallery](../docs/gallery.md).
+
 ## Releases
 
 `release.sh` builds `QuestTriage-v<version>.zip` (the `.toc`, the Lua files it lists, the icon and the license) and

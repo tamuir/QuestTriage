@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Quest Triage gallery</title>
+<style>
+  * { box-sizing:border-box }
+  body { margin:0; background:#111c2b; font-family:"Segoe UI",sans-serif; color:#e9f0fb }
+  section { display:flex; width:1000px; align-items:center; justify-content:space-between; padding:0 44px;
+    position:relative; isolation:isolate; overflow:hidden }
+  section[hidden] { display:none }
+  #solo { height:550px; --ink:#ffda86; --glow:#745132; background:linear-gradient(130deg,#291d1e,#101a28 80%) }
+  #duo { height:356px; --ink:#79efd4; --glow:#1c6264; background:linear-gradient(120deg,#0c1828 30%,#123e44) }
+  section::before { content:""; position:absolute; inset:0; z-index:-2; opacity:.7;
+    background:radial-gradient(ellipse at var(--origin,20%) 20%,var(--glow),transparent 65%) }
+  #duo { --origin:86% }
+  svg { position:absolute; width:100%; height:100%; inset:0; z-index:-1; color:var(--ink) }
+  img { display:block; outline:1px solid color-mix(in srgb,var(--ink) 63%,transparent); outline-offset:5px;
+    box-shadow:0 10px 32px #030a1590 }
+  article { width:406px }
+  small { display:block; font-weight:700; letter-spacing:3px; font-size:15px; color:var(--ink) }
+  h1 { font:bold 60px/1.07 Georgia,serif; margin:14px 0; letter-spacing:-2px; color:#fff1d2 }
+  p { margin:0; font-size:22px; line-height:1.45; color:#e4ebf4 }
+  strong { color:var(--ink); font-weight:650 }
+  ol { list-style:none; margin:32px 0 0 17px; padding:0 0 0 30px; border-left:1px solid #b38f56 }
+  li { position:relative; font-size:19px; margin-top:25px; line-height:1.6 }
+  li::before { content:attr(data-n); position:absolute; left:-47px; width:30px; height:30px; text-align:center;
+    background:#101b2a; border:1px solid var(--ink); border-radius:50%; color:var(--ink); font-weight:600; font-size:16px; line-height:30px }
+  li:first-child::before { background:var(--ink); color:#101b2a }
+</style>
+<section id="duo">
+  <article>
+    <small>QUEST TRIAGE &nbsp; / &nbsp; 2–5 PLAYERS</small>
+    <h1>Duo Play</h1>
+    <p>You're ready for the boat.<br>Your partner still needs <strong>two pelts.</strong><br>Stay for one more hunt?</p>
+  </article>
+  <img src="../docs/images/party-duo.png" alt="Arwyn needs two more wolf pelts.">
+</section>
+<section id="solo">
+  <img src="../docs/images/solo-tracker.png" alt="Solo tracker with the Next card and route.">
+  <article>
+    <small>QUEST TRIAGE &nbsp; / &nbsp; 1 PLAYER</small>
+    <h1>Solo Play</h1>
+    <p>Hand in <strong>Iverron’s Antidote</strong> for 360 XP. The next stop is 308 yards away.</p>
+    <ol>
+      <li data-n="1">Follow the compass.</li>
+      <li data-n="2">Check the next pickup.</li>
+      <li data-n="3">See the XP left to level.</li>
+    </ol>
+  </article>
+</section>
+<script>
+  // Use #solo or #duo to export one panel at its native size.
+  for(const section of document.querySelectorAll('section')) {
+    section.hidden=location.hash && location.hash!=='#'+section.id;
+    const cx=section.id==='duo'?735:253;
+    let lines='';
+    for(let r=240;r<570;r+=20) {
+      lines+='<circle cx="'+cx+'" cy="200" r="'+r+'" stroke-opacity="'+(r%60===0?.13:.055)+'"/>';
+    }
+    section.insertAdjacentHTML('afterbegin','<svg fill="none" stroke="currentColor" aria-hidden="true">'+lines+'</svg>');
+  }
+</script>
+</html>
