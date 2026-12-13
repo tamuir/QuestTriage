@@ -47,6 +47,7 @@ local function party(size)
         UnitFullName=function(token) local u=unit(token); if u then return u.name,u.realm end end,
         UnitIsGroupLeader=function(token) return (token=="player" and p or unit(token))==group.leader end,
         UnitInRange=function(token) return not unit(token).far,true end,
+        UnitIsConnected=function(token) return not unit(token).offline end,
         UnitLevel=function(token) return (token=="player" and p or unit(token)).level end,
         InCombatLockdown=function() return p.combat end, issecretvalue=function(v) return v=="SECRET" end,
         StaticPopup_Show=function(id) p.prompts=p.prompts+1; p.popup=id end,
@@ -3375,7 +3376,7 @@ end
 -- Exercise the whole channel under deterministic loss, duplication and
 -- reordering. Each simulated second runs the real sender and receiver.
 -- After the channel recovers every client must converge without a click.
-local function exerciseChannel(size,offset,loss,lag)
+local function exerciseChannel(size,offset,loss,lag,outage)
   local g=party(size)
   g:roster()
   for _,p in ipairs(g.members) do p:answer(true) end
@@ -3396,13 +3397,19 @@ local function exerciseChannel(size,offset,loss,lag)
     local due=delayed[t] or {}
     for i=#due,1,-1 do
       local m=due[i]
-      m.to:event("CHAT_MSG_ADDON",m.prefix,m.msg,m.channel,m.sender)
+      if not m.to.offline then m.to:event("CHAT_MSG_ADDON",m.prefix,m.msg,m.channel,m.sender) end
     end
     delayed[t]=nil
     assert(#g.queue<100,"response storm")
   end
   for t=1,85 do
     g.now=g.now+1
+    if outage then
+      -- One disconnect overlaps combat and chat restrictions. A later
+      -- one spans the final progress change and recovery of the channel.
+      g.members[1].offline=t>=8 and t<=18
+      g.members[size].offline=t>=30 and t<=39
+    end
     for i,p in ipairs(g.members) do
       p.combat=i==size and t>=6 and t<=19
       p.locked=i==1 and t>=12 and t<=16
@@ -3419,11 +3426,14 @@ local function exerciseChannel(size,offset,loss,lag)
         end
         p.qt.PartyLogChanged()
       end
-      p.qt.PartyTick()
+      if not p.offline then p.qt.PartyTick() end
     end
     transfer(t)
     for _,p in ipairs(g.members) do
-      for _,m in ipairs(p.qt.PartyMembers() or {}) do
+      for i,m in ipairs(not p.offline and p.qt.PartyMembers() or {}) do
+        if p.others[i].offline then
+          assert(not m.online and not m.log and not m.id and not m.active,"offline member kept guidance")
+        end
         if m.log then
           local progress=m.log[101].have
           for j=1,40 do assert(m.log[100+j].have==progress,"mixed generations") end
@@ -3452,18 +3462,23 @@ local function exerciseChannel(size,offset,loss,lag)
   assert(g.sent==sent,"party channel remained active in a raid")
 end
 
-for size=2,5 do exerciseChannel(size,0,7,4) end
+for size=2,5 do
+  exerciseChannel(size,0,7,4)
+  exerciseChannel(size,0,7,4,true)
+end
 if ...=="--stress" then
   local runs=0
   for size=2,5 do
     for offset=1,4 do
       for loss=3,9,2 do
         for lag=2,6,2 do
-          local ok,err=pcall(exerciseChannel,size,offset,loss,lag)
-          if not ok then
-            error(string.format("size=%d offset=%d loss=%d lag=%d: %s",size,offset,loss,lag,err))
+          for _,outage in ipairs({false,true}) do
+            local ok,err=pcall(exerciseChannel,size,offset,loss,lag,outage)
+            if not ok then
+              error(string.format("size=%d offset=%d loss=%d lag=%d outage=%s: %s",size,offset,loss,lag,tostring(outage),err))
+            end
+            runs=runs+1
           end
-          runs=runs+1
         end
       end
     end
