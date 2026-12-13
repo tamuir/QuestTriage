@@ -159,6 +159,97 @@ for size=2,5 do
   assert(a.prompts==1)
 end
 
+-- A vendor trip releases the leader's focus and any wait immediately.
+-- The rest of the party can keep coordinating while the panel is closed.
+for size=2,5 do
+  local g=party(size)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  a.db.partyMode="leader"
+  a:report(101,2)
+  g:flush()
+  assert(b.qt.PartyFocus()==101 and b:report(101,0).key=="wait:101")
+  g:flush()
+  a.qt.catchTarget,a.qt.partyPriority=101,{id=101}
+  assert(a.qt.PauseParty() and not a.qt.PauseParty())
+  assert(a.qt.PartyTimerNeeded() and a.qt.PartyPauseRemaining()==300)
+  assert(a.db.sharePlan and a.db.partyConsent==2 and a.db.partyMode=="leader")
+  assert(not a.qt.catchTarget and not a.qt.partyPriority and not a.qt.PartyMembers())
+  assert(#g.queue==size-1 and g.queue[1].msg=="X")
+  g:flush()
+  assert(not b.qt.PartyFocus() and b:report(101,0).icon=="turnin")
+  if c then
+    c:report(101,1)
+    g:flush()
+    assert(b:report(101,0).key=="wait:101")
+  end
+  g.now=g.now+299
+  local before=g.sent
+  a.qt.lastQuests={{questID=103,objectives={{need=3,have=1}}}}
+  for _,msg in ipairs({"H","?","Y","Q:101:2"}) do
+    a:event("CHAT_MSG_ADDON","QTLevel1",msg,"PARTY","Player2-East")
+  end
+  a.qt.AnnounceParty()
+  a.qt.ResyncParty()
+  a.qt.PartyTick()
+  a:report(103,2)
+  assert(g.sent==before and not a.qt.HasPartyPeer() and a.qt.PartyPauseRemaining()==1)
+  g.now=g.now+1
+  a.combat=true
+  a.qt.PartyTick()
+  a.combat,a.locked=false,true
+  a.qt.PartyTick()
+  assert(g.sent==before and a.qt.PartyPauseRemaining()==0)
+  a.locked=false
+  a.qt.PartyTick()
+  g:flush()
+  assert(not a.qt.PartyPauseRemaining() and a.qt.HasPartyPeer())
+  a.qt.PartyTick()
+  a:report(103,2)
+  g:flush()
+  assert(b.qt.PartyFocus()==103 and b.qt.PartyMembers()[1].log[103].left==2)
+  assert(a.prompts==1 and b.prompts==1 and a.db.partyMode=="leader")
+end
+
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  a.locked=true
+  assert(not a.qt.PauseParty())
+  a.locked=false
+  assert(a.qt.PauseParty() and a.qt.RejoinParty() and not a.qt.RejoinParty())
+  g:flush()
+  assert(a.qt.HasPartyPeer() and b.qt.HasPartyPeer())
+  assert(a.qt.PauseParty())
+  g:flush()
+  b.qt.SetPartySharing(false)
+  g:flush()
+  assert(a.qt.RejoinParty())
+  g:flush()
+  a:event("CHAT_MSG_ADDON","QTLevel1","Q:101:2","PARTY","Player2-East")
+  assert(not a.qt.HasPartyPeer())
+  b.qt.SetPartySharing(true)
+  g:flush()
+  assert(a.qt.PauseParty())
+  g:flush()
+  a.qt.SetPartySharing(false)
+  local before=g.sent
+  g.now=g.now+301
+  a.qt.PartyTick()
+  assert(not a.qt.PartyPauseRemaining() and not a.db.sharePlan and g.sent==before)
+  a.qt.SetPartySharing(true)
+  g:flush()
+  assert(a.qt.PauseParty())
+  g:flush()
+  g.raid=true
+  g:roster()
+  assert(not a.qt.PartyPauseRemaining() and not a.qt.RejoinParty())
+end
+
 -- Declining is per character, survives reload, and stops even greetings.
 do
   local g=party(2)

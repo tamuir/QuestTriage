@@ -6,7 +6,7 @@ local replies, retryHello = {}, false
 local withdrawn, retrySync, retryJoinAt = {}, false, nil
 local skipped, lastRequest, lastResponse, leavePending, lastRepair
 local heard, dirty, roster = {}, true, {}
-local fieldWork
+local fieldWork, pauseUntil
 local nextPinCheck=0
 local function checkMeetingPin(force)
   local pin=QT.PinInfo and QT.PinInfo()
@@ -45,7 +45,7 @@ end
 function QT.AnnounceParty()
   local db = QuestTriageCharDB
   retryHello=false
-  if (db.partyAsked and not db.sharePlan) or not IsInGroup() or IsInRaid() then return end
+  if pauseUntil or (db.partyAsked and not db.sharePlan) or not IsInGroup() or IsInRaid() then return end
   if restricted() then retryHello=true; return end
   if GetTime() - lastHello < 5 then return end
   lastHello = GetTime()
@@ -56,13 +56,14 @@ end
 
 function QT.SetPartySharing(on)
   local db=QuestTriageCharDB
-  if not on and db.partyConsent==2 and IsInGroup() and not IsInRaid() then
+  if not on and not pauseUntil and db.partyConsent==2 and IsInGroup() and not IsInRaid() then
     leavePending=true
     if not restricted() then
       C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
       leavePending=nil
     end
   elseif on then leavePending=nil end
+  pauseUntil=nil
   db.sharePlan, db.partyAsked, db.partyConsent = on, true, on and 2 or nil
   QT.ResetPartyPlan()
   if on then
@@ -86,8 +87,33 @@ StaticPopupDialogs.QUESTTRIAGE_PARTY = {
 }
 
 local function sharing()
-  return QuestTriageCharDB.sharePlan and not InCombatLockdown() and IsInGroup() and not IsInRaid()
+  return not pauseUntil and QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid()
     and not restricted()
+end
+
+-- A short solo errand uses the same withdrawal as opting out. Keep consent
+-- and mode intact, discard queued progress and start fresh on return.
+function QT.PartyPauseRemaining()
+  if pauseUntil then return math.max(0,pauseUntil-GetTime()) end
+end
+
+function QT.PauseParty()
+  if QT.partyDemo or not sharing() or not next(heard) then return end
+  pauseUntil=GetTime()+300
+  retryHello,lastRequest,lastResponse=false,nil,nil
+  QT.ResetPartyPlan()
+  C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
+  refresh()
+  return true
+end
+
+function QT.RejoinParty()
+  if not pauseUntil or not QuestTriageCharDB.sharePlan or not IsInGroup() or IsInRaid() or restricted() then return end
+  pauseUntil=nil
+  QT.AnnounceParty()
+  if not lastRequest then QT.ResyncParty() end
+  refresh()
+  return true
 end
 
 local function member(unit)
@@ -124,7 +150,10 @@ function QT.PartyRosterChanged()
     lastResponse,lastRequest,lastRepair=nil,nil,nil
     lastBind,bindSent=nil,nil
     QT.ResetPartySync()
-    if not IsInGroup() or IsInRaid() then StaticPopup_Hide("QUESTTRIAGE_PARTY") end
+    if not IsInGroup() or IsInRaid() then
+      pauseUntil=nil
+      StaticPopup_Hide("QUESTTRIAGE_PARTY")
+    end
   end
   local joined=false
   for key in pairs(members) do if not roster[key] then joined=true end end
@@ -156,7 +185,9 @@ end
 function QT.ReceivePartyPlan(prefix,msg,channel,sender)
   if issecretvalue(prefix) or issecretvalue(msg) or issecretvalue(sender) or issecretvalue(channel)
       or prefix~="QTLevel1" or channel~="PARTY" or type(sender)~="string" or type(msg)~="string" or #msg>250 then return end
-  if not IsInGroup() or IsInRaid() then return end
+  -- Remember opt-outs even during a break so a late report after
+  -- rejoining cannot bring a withdrawn member back.
+  if (pauseUntil and msg~="X") or not IsInGroup() or IsInRaid() then return end
   local greeting=msg=="H" or msg=="A"
   if not greeting and not QuestTriageCharDB.sharePlan then return end
   for i=1,4 do
@@ -187,6 +218,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       if msg=="X" then
         peers[key],heard[key],withdrawn[key]=nil,nil,true
+        if pauseUntil then return end
         retryJoinAt=nil
         checkDirections()
         refresh()
@@ -816,6 +848,10 @@ end
 
 function QT.PartyTick()
   if not IsInGroup() or IsInRaid() then return end
+  if pauseUntil then
+    if GetTime()>=pauseUntil then QT.RejoinParty() end
+    return
+  end
   QT.RetryPartyHello()
   if not sharing() then return end
   local now=GetTime()
