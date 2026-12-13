@@ -540,7 +540,9 @@ local function checkLayout(size,compact)
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
     if scene==15 then
-      assert(rows[2].text=="Vendor stop" and #rows==6)
+      assert(rows[2].text=="Vendor stop" and #rows==8)
+      assert(rows[5].text=="Arwyn's view" and rows[5].right==(size-1).."/"..size.." ready")
+      assert(rows[6].text=="Your character" and rows[6].right=="4/6")
       local function practice(label)
         for _,w in ipairs(p.env.buttons) do
           if w:IsShown() and w.kind=="party" and w.data.op=="practicePause" then
@@ -554,7 +556,15 @@ local function checkLayout(size,compact)
       end
       local paused=practice("Go solo · 5 min")
       assert(paused[2].text=="Sharing paused" and paused[4].right=="5 min left")
-      assert(practice("Rejoin party planning")[2].text=="Back in sync")
+      if size==2 then
+        assert(not paused[5].right and paused[6].text=="No active sync")
+      else
+        assert(paused[5].right==(size-1).."/"..(size-1).." ready" and paused[5].allReady)
+        assert(paused[6].right=="Not sharing" and not paused[6].progress)
+      end
+      local resumed=practice("Rejoin party planning")
+      assert(resumed[2].text=="Back in sync" and resumed[5].right==rows[5].right)
+      assert(resumed[6].right=="4/6" and not p.qt.PartyRecap())
       practice("Go solo · 5 min")
     elseif scene==14 then
       assert(rows[2].text=="At the quest giver" and #rows==8)

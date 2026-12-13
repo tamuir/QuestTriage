@@ -745,6 +745,29 @@ local function breakPreview(rows,d)
   rows[3]={style="note",text=paused and L["Your party can move on while you sell."] or
     d.resolved and L["Your party can see your progress again."] or L["Take a break without leaving the group."]}
   breakAction(rows,paused and 300 or nil,true)
+
+  -- Show the same break from the other side. Everyone except the player
+  -- has finished a fictional quest. In a duo the party section disappears.
+  local view={style="zone",text=L["%s's view"]:format(names[1]),tip={L["Simulated party"]}}
+  rows[5]=view
+  if paused and d.size==2 then
+    rows[6]={style="note",text=L["No active sync"]}
+  else
+    local quest={questID=0,title=L["Training quest"],isComplete=true}
+    local ready=QT.PartyProgress(quest)
+    local player={name=L["Your character"],online=true,withdrawn=paused,active=not paused}
+    local progress
+    if not paused then
+      progress=QT.PartyProgress({objectives={{have=4,need=6}}})
+      player.log={[0]=progress}
+    end
+    local peers={player}
+    for i=2,d.size-1 do peers[i]={name=names[i],online=true,active=true,log={[0]=ready}} end
+    local _,_,total=summary(peers)
+    view.partySize=total
+    readiness(view,quest,ready,peers)
+    rows[6]=memberRow(player.name,progress,nil,unavailableStatus(player),player,0)
+  end
   return demoNavigation(rows)
 end
 
@@ -772,10 +795,6 @@ function QT.PartyRows(quests,plan,heroID)
     breakAction(rows,left)
     return rows
   end
-  local members=d and demoGroup(d) or QT.PartyMembers(true)
-  if not members or #members==0 then return end
-  local label,active,total,group=summary(members)
-  if not d and active==0 and not QT.HasPartyPeer() then return end
   local rows={}
   if d then
     action(rows,L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
@@ -787,6 +806,10 @@ function QT.PartyRows(quests,plan,heroID)
     if d.scene==13 then title=L["Training quest"] end
     rows[2]={style="zone",text=title,tip={title,scenes[d.scene]}}
   end
+  local members=d and demoGroup(d) or QT.PartyMembers(true)
+  if not members or #members==0 then return end
+  local label,active,total,group=summary(members)
+  if not d and active==0 and not QT.HasPartyPeer() then return end
   local first=plan and plan.steps[1]
   local waiting=first and first.icon=="group" and first.key and first.key:match("^wait:")
   local focus=partyFocus(plan,heroID)
