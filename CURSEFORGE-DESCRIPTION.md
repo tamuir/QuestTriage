@@ -2,9 +2,9 @@
 
 **A leveling guide and quest helper for WoW: Forever.** Quest Triage reads your quest log and points a live compass toward your next stop. Follow your own route in **Solo Play** or compare progress with friends in **Duo Play**.
 
-**[Get Quest Triage on CurseForge](https://www.curseforge.com/wow/addons/quest-triage-leveling-guide-quest-helper)** · [GitHub releases](https://github.com/tamuir/QuestTriage/releases/latest) · [Screenshot gallery](https://github.com/tamuir/QuestTriage/blob/main/docs/gallery.md) · [Player guide](https://github.com/tamuir/QuestTriage/blob/main/docs/guide.md)
+**[Download 1.0.0-beta.1](https://github.com/tamuir/QuestTriage/releases/download/v1.0.0-beta.1/QuestTriage-v1.0.0-beta.1.zip)** · [CurseForge files](https://www.curseforge.com/wow/addons/quest-triage-leveling-guide-quest-helper/files/all) · [Stable release](https://github.com/tamuir/QuestTriage/releases/latest) · [Screenshot gallery](https://github.com/tamuir/QuestTriage/blob/main/docs/gallery.md) · [Player guide](https://github.com/tamuir/QuestTriage/blob/main/docs/guide.md)
 
-> **Development preview** · The redesigned tracker and expanded party features shown here are in the upcoming build. The party screenshots were taken in WoW using simulated teammates.
+> **Level together in the 1.0 beta.** On CurseForge, choose the **Beta** file for the new tracker and Duo Play. Everyone in your party should install the same beta and enable **Plan with your party**. [What's new](https://github.com/tamuir/QuestTriage/releases/tag/v1.0.0-beta.1)
 
 # Play with your partner. Bring your friends.
 
@@ -60,7 +60,7 @@
 
 ## Try a party while you're solo
 
-Run one of these commands out of combat. Practice leaves your real route, quest log and sharing preferences alone.
+The party screenshots show the built-in preview with simulated teammates in WoW. Run one of these commands out of combat. Practice leaves your real route, quest log and sharing preferences alone.
 
 | Preview | Command |
 | --- | --- |

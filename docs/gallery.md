@@ -2,7 +2,7 @@
 
 # Screenshot gallery
 
-Captured in WoW: Forever on the development build. The party panels use Quest Triage's built-in preview with simulated teammates. Select a screenshot to see it at full size.
+See the 1.0 beta tracker in WoW: Forever. The party panels use Quest Triage's built-in preview with simulated teammates. Select a screenshot to see it at full size.
 
 ## Duo Play · Two players
 

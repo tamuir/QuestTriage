@@ -8,7 +8,7 @@
 | --- | --- |
 | Name | Quest Triage - Leveling Guide & Quest Helper |
 | Project slug | `quest-triage-leveling-guide-quest-helper` |
-| Suggested summary for the party release | WoW Forever leveling guide for Solo Play and Duo Play. Follow a live compass, compare quest progress and level with up to four friends. |
+| Project summary | WoW Forever leveling guide for Solo Play and Duo Play. Follow a live compass, compare quest progress and level with up to four friends. |
 | Main category | Quests & Leveling |
 | Other relevant categories | Map & Minimap · Bags & Inventory |
 | Game | WoW: Forever |
@@ -44,7 +44,11 @@ See the [capture instructions](tools/README.md#refresh-the-party-gallery) to ref
 
 The project ID is in `QuestTriage.toc` under `X-Curse-Project-ID`. The release workflow reads the CurseForge API token from the GitHub Actions secret `CF_API_KEY`.
 
-A new dated version heading in `CHANGELOG.md` pushed to main triggers the release workflow. It tests the build, tags the version, packages the addon and publishes to GitHub Releases and CurseForge. The packaged manifest receives the version automatically. The gallery, summary and project description are maintained separately.
+**Beta builds** need a version heading such as `## [1.0.0-beta.1] - 2026-12-13` in `CHANGELOG.md`. Push the commit to main, wait for Test to pass, then push the matching `v1.0.0-beta.1` tag. The workflow publishes a GitHub prerelease and a CurseForge Beta. Avoid running the workflow manually on main for a beta. That option republishes the newest stable version.
+
+**Stable builds** use a plain three-part version heading. Pushing a new untagged stable version to main starts testing, tagging and publication automatically.
+
+Both paths stamp the version in the packaged manifest and upload the matching changelog section. Update the project description, summary and gallery separately.
 
 ## 5. Release checklist
 

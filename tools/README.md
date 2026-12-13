@@ -58,9 +58,10 @@ Keep the embedded screenshots and their captions in sync with the [gallery](../d
 ## Releases
 
 `release.sh` builds `QuestTriage-v<version>.zip` (the `.toc`, the Lua files it lists, the icon and the license) and
-uploads it to GitHub Releases and CurseForge for WoW: Forever. `.github/workflows/release.yml` runs it when a new
-dated section such as `## [0.5.1] - 2026-11-10` is pushed in `CHANGELOG.md`. To see the zip without publishing:
-`DRY_RUN=1 bash tools/release.sh 0.5.0`.
+uploads it to GitHub Releases and CurseForge for WoW: Forever. A new stable version heading in `CHANGELOG.md`
+triggers automatic publication on main. For a beta, add a dated section such as `## [1.0.0-beta.1] - 2026-12-13`
+and preview the ZIP and notes with `DRY_RUN=1 bash tools/release.sh 1.0.0-beta.1`. Publish by pushing the matching
+version tag after tests pass. See the [release steps](../CURSEFORGE.md#4-automatic-uploads).
 
 ## Power Leveling quest catalog
 

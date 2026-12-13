@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Quest Triage
-## Notes: Your leveling co-pilot: the best next step, where to go, what to pick up, what to skip, and how to get stronger.
+## Notes: Solo Play and Duo Play for WoW: Forever. Follow a live compass and compare quest progress with up to four friends.
 ## Author: Taimoorkasi
 ## Version: @project-version@
 ## IconTexture: Interface\AddOns\QuestTriage\media\icon-64.png
