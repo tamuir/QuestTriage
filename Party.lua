@@ -28,6 +28,7 @@ local function refresh()
   if QT.RequestPartyRefresh then QT.RequestPartyRefresh() end
 end
 function QT.ResetPartyPlan()
+  QT.partyChoices,QT.partyPriority=nil,nil
   peers, heard, lastSent, skipped = {}, {}, -10, nil
   lastRepair,retrySync,retryJoinAt=nil,false,nil
   QT.ResetPartyView()
@@ -112,6 +113,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   for key in pairs(withdrawn) do if not members[key] then withdrawn[key]=nil end end
   if not next(members) then
+    QT.partyChoices,QT.partyPriority=nil,nil
     retrySync,retryJoinAt=false,nil
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
     reportedFocus,reportedAt,withdrawPending=nil,nil,nil
@@ -357,6 +359,23 @@ function QT.PartyMembers(remember)
   return list
 end
 
+-- A personal, session-only choice. Require a fresh full report, even
+-- if the button was drawn before a withdrawal or a mode change.
+function QT.SetPartyPriority(id)
+  if not id then QT.partyPriority=nil; return true end
+  local choice=QT.partyChoices and QT.partyChoices[id]
+  if not choice or QT.partyDemo or QT.PartyMode()~="together" or QuestTriageDB.opts.style~="power"
+      or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return false end
+  for _,m in ipairs(QT.PartyMembers() or {}) do
+    if m.log and m.log[id] then
+      QT.partyPriority=choice
+      QT.catchTarget,QT.catchUp=nil,nil
+      return true
+    end
+  end
+  return false
+end
+
 function QT.HasPartyPeer()
   return next(heard)~=nil
 end
@@ -366,6 +385,7 @@ end
 local session={done=0,xp=0,shared=0}
 function QT.NotePartyHandIn(id,xp)
   if not QuestTriageCharDB.sharePlan or QT.partyDemo or issecretvalue(id) or not id then return end
+  if QT.partyPriority and QT.partyPriority.id==id then QT.partyPriority=nil end
   local synced,shared=false,false
   for _,m in ipairs(QT.PartyMembers() or {}) do
     if m.active then
@@ -624,6 +644,7 @@ end
 -- The background ticker still reports objectives when the planner is closed.
 -- Coalesce rapid toggles and defer the withdrawal through combat or chat locks.
 function QT.RetirePartyPlan()
+  QT.partyChoices,QT.partyPriority=nil,nil
   QT.catchTarget,QT.catchUp=nil,nil
   if not reportedAt then return end
   reportedFocus,reportedAt,withdrawPending=nil,nil,reportedFocus
@@ -675,8 +696,10 @@ local function progressFor(quests,id)
 end
 
 function QT.UpdatePartyPlan(plan,quests,travel)
-  QT.catchUp=nil
+  QT.catchUp,QT.partyChoices=nil,nil
   if not sharing() then return end
+  if QT.PartyMode()=="together" then QT.partyChoices=travel.partyChoices end
+  QT.partyPriority=plan and QT.partyChoices and QT.partyChoices[plan.partyPriority] or nil
   if travel.catchUp and travel.catchUp.target==QT.PartyFocus() then QT.catchUp=travel.catchUp end
   if not (plan and plan.catchingUp and QT.catchUp) then QT.catchTarget=nil end
   local first=plan and plan.steps[1]

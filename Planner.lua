@@ -256,6 +256,14 @@ local function sharedReturn(a,b,origin,search,keep)
   return assess({a,b},origin,search,keep,nil,true)
 end
 
+-- Only offer a manual party route for trips that the ordinary search
+-- could actually reach. Keep labels and estimates, never the travel graph.
+local function recordPartyChoice(travel,job,trip)
+  travel.partyChoices=travel.partyChoices or {}
+  travel.partyChoices[job.id]={id=job.id,title=job.title,pickup=job.steps[1].icon=="pickup",
+    seconds=trip.seconds,xp=job.xp}
+end
+
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
 -- Try several first stops, plus ready-only and shared-objective alternatives. Each
 -- continuation starts where the previous hand-in ended, with its remaining travel budget.
@@ -284,6 +292,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed, search)
   for _,job in ipairs(jobs) do
     local p=single(job,origin)
     if p and job.xp>0 then
+      if job.partyListed then recordPartyChoice(travel,job,p) end
       ranked[#ranked+1]=p
       available[job.id]=true
       total=total+job.xp
@@ -377,7 +386,10 @@ function QT.PlanTrips(jobs, origin, travel, keep, search)
   local ranked = {}
   for _, job in ipairs(jobs) do
     local plan = assess({job}, origin, search, keep)
-    if plan then table.insert(ranked, plan) end
+    if plan then
+      if job.partyListed then recordPartyChoice(travel,job,plan) end
+      table.insert(ranked, plan)
+    end
   end
   table.sort(ranked, function(a,b)
     if a.score ~= b.score then return a.score > b.score end
@@ -742,6 +754,7 @@ local function groupWork(job,held,peers)
   local objectives=held and held.objectives
   local own,maximum
   for _,m in ipairs(peers) do
+    if m.log and m.log[job.id] then job.partyListed=true end
     local p=m.active and m.near and QT.PeerProgress(m,job.id)
     if p then
       count=count+1
@@ -781,6 +794,7 @@ end
 -- Compare currently eligible offers and accepted quests using the character's observed state.
 function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if not origin or player.level >= 60 then return end
+  travel.partyChoices=nil
   local db = QuestTriageCharDB
   local _, _, race = UnitRace("player")
   local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
@@ -890,7 +904,17 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if not goalOnly and mode=="together" and db.sharePlan then
     local peers=QT.PartyMembers()
     if peers then
-      for _,job in ipairs(jobs) do groupWork(job,held[job.id],peers) end
+      local choice=QT.partyPriority
+      for _,job in ipairs(jobs) do
+        groupWork(job,held[job.id],peers)
+        if db.hidden[job.id] or db.deferred[job.id] then job.partyListed=nil end
+        -- Revalidate on each refresh. A quest removed from our log must
+        -- never turn into an instruction to pick it up again.
+        if choice and choice.id==job.id and job.partyListed and (held[job.id] or choice.pickup) then
+          local route=QT.PlanTrips({job},origin,travel,db.committed)
+          if route then route.partyPriority=job.id; return route end
+        end
+      end
     end
   end
   local focus = not goalOnly and mode~="independent" and db.sharePlan and QT.PartyFocus()

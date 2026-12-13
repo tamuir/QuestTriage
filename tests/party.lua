@@ -1286,6 +1286,57 @@ do
   assert(a.qt.PartyMembers()[1].log==log,"duplicate quest IDs replaced a valid report")
 end
 
+-- Explicit party priority uses the same eligible trips as the normal
+-- search. A member other than the leader can supply the shared quest.
+do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=b.qt
+  local me={level=16,xp=980,xpMax=1000}
+  local log={{questID=101,title="Shared",xp=100,isComplete=true,loc=at(500)},
+             {questID=102,title="Local",xp=500,isComplete=true,loc=at(10)},
+             {questID=103,title="Across the sea",xp=500,isComplete=true,loc={inst=2,wx=1,wy=1}}}
+  local function choose()
+    local travel=qt.ReadTravel(at(0))
+    local route=qt.BuildPowerPlan(me,qt.Triage(log,me),{},at(0),travel)
+    qt.UpdatePartyPlan(route,log,travel)
+    return route
+  end
+  local function send()
+    c.qt.lastQuests={{questID=101,isComplete=true},{questID=103,isComplete=true}}
+    c.qt.PartyLogChanged(); c.qt.PartyTick(); g:flush()
+  end
+  send()
+  assert(choose().jobs[1].id==102)
+  local sent=g.sent
+  assert(qt.partyChoices[101] and not qt.partyChoices[102] and not qt.partyChoices[103])
+  assert(not qt.SetPartyPriority(102) and not qt.SetPartyPriority(103))
+  assert(qt.SetPartyPriority(101))
+  local picked=choose()
+  assert(picked.jobs[1].id==101 and picked.xp==100 and picked.partyPriority==101)
+  assert(g.sent==sent,"local priority bypassed the normal report throttle")
+  qt.SetPartyPriority(nil)
+  assert(choose().jobs[1].id==102)
+  assert(qt.SetPartyPriority(101))
+  b.db.partyMode="independent"
+  assert(choose().jobs[1].id==102 and not qt.partyPriority and not qt.partyChoices)
+  b.db.partyMode="together"
+  choose()
+  assert(qt.SetPartyPriority(101))
+  g.now=g.now+51
+  assert(choose().jobs[1].id==102 and not qt.partyPriority,"expired party priority held the route")
+  send(); choose()
+  assert(qt.SetPartyPriority(101))
+  qt.NotePartyHandIn(101,100)
+  assert(not qt.partyPriority)
+  choose()
+  c.qt.SetPartySharing(false); g:flush()
+  assert(not qt.SetPartyPriority(101),"used a withdrawn teammate's old menu")
+end
+
 -- The sender continues its sequence across /reload, including rollover.
 do
   local g=party(2)
