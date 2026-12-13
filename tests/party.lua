@@ -250,6 +250,55 @@ do
   assert(not a.qt.PartyPauseRemaining() and not a.qt.RejoinParty())
 end
 
+-- Exercise live controls through the same pooled buttons in both layouts.
+for _,compact in ipairs({false,true}) do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  b:report(101,3); g:flush()
+  local qt,env=a.qt,a.env
+  env.QuestTriageDB.opts.compact=compact
+  env.QuestTriageFrame:Show()
+  local hero={style="hero",text="Next",planned=true,questID=101}
+  qt.lastSpecs={hero}
+  qt.lastQuests={{questID=101,title="Quest",objectives={{have=1,need=4}}}}
+  qt.activePlan={steps={{questID=101}},partyHint="Group hint"}
+  qt.Render=qt.RefreshPartyRows
+  local function button(op)
+    for _,w in ipairs(env.buttons) do
+      if w:IsShown() and w.kind=="party" and w.data.op==op then return w end
+    end
+  end
+  qt.RefreshPartyRows()
+  assert(not button("pause"))
+  button("fold"):OnClick("LeftButton")
+  local overview,pause=button("overview"),button("pause")
+  assert(overview.y==pause.y and overview.x+overview.width+4==pause.x)
+  assert(hero.partyHint=="Group hint" and pause.text.label=="Go solo · 5 min")
+  pause:OnClick("LeftButton")
+  g:flush()
+  assert(not hero.partyHint and qt.lastSpecs.partyCount==1 and not button("overview"))
+  assert(button("rejoin").right.label=="5 min left")
+  qt.PartyClick({op="mode",value="independent"})
+  assert(qt.PartyMode()=="together")
+  g.now=g.now+60
+  qt.RefreshPartyRows()
+  assert(button("rejoin").right.label=="4 min left")
+  button("rejoin"):OnClick("LeftButton")
+  g:flush()
+  assert(qt.HasPartyPeer() and not qt.PartyPauseRemaining())
+  local cmd,printed=env.SlashCmdList.QUESTTRIAGE
+  env.print=function(s) printed=s end
+  cmd("party pause"); g:flush()
+  local before=g.sent
+  cmd("party resync")
+  cmd("party status")
+  assert(printed:find("Sharing paused") and printed:find("party resume") and g.sent==before)
+  cmd("party resume"); g:flush()
+  assert(qt.HasPartyPeer() and not qt.PartyPauseRemaining())
+end
+
 -- Declining is per character, survives reload, and stops even greetings.
 do
   local g=party(2)

@@ -708,6 +708,28 @@ local function compactStatus(rows,quests,members,focus,waiting,meeting,mode)
   end
 end
 
+local function pauseTime(left)
+  return left>0 and QT.TimeLeft(left) or L["Pending"]
+end
+
+local function breakAction(rows,left,practice)
+  local label=left and L["Rejoin party planning"] or L["Go solo · 5 min"]
+  local tip={label,left and L["Rejoin now or wait for automatic sync."] or
+    L["Pause sharing so teammates can move on. Clears party priorities, catch-up and meeting pins."]}
+  action(rows,label,practice and "practicePause" or left and "rejoin" or "pause",nil,tip)
+  if left then rows[#rows].right=pauseTime(left) end
+end
+
+local function partyControls(rows,mode,waiting)
+  if not waiting then
+    action(rows,L["Party quests"],"overview",1)
+    rows[#rows].half=1
+  end
+  breakAction(rows)
+  if not waiting then rows[#rows].half=2 end
+  action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
+end
+
 function QT.PartyRows(quests,plan,heroID)
   local d=QT.partyDemo
   if d and d.live then
@@ -715,6 +737,12 @@ function QT.PartyRows(quests,plan,heroID)
     return d.rows
   end
   if not d and not QuestTriageCharDB.sharePlan then return end
+  local left=not d and QT.PartyPauseRemaining()
+  if left then
+    local rows={}
+    breakAction(rows,left)
+    return rows
+  end
   local members=d and demoGroup(d) or QT.PartyMembers(true)
   if not members or #members==0 then return end
   local label,active=summary(members)
@@ -806,8 +834,7 @@ function QT.PartyRows(quests,plan,heroID)
       priorityAction(rows,choice)
       action(rows,L["Back"],"overview",returnPage or 1)
     else
-      action(rows,L["Party quests"],"overview",1)
-      action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
+      partyControls(rows,mode)
     end
     return rows
   end
@@ -940,8 +967,7 @@ function QT.PartyRows(quests,plan,heroID)
     if mode~="independent" and QuestTriageCharDB.shareHearth then
       hearthRows(rows,members,QT.HearthState())
     end
-    if not waiting then action(rows,L["Party quests"],"overview",1) end
-    action(rows,L["Switch to %s"]:format(modes[nextMode[mode]]),"mode",nextMode[mode])
+    partyControls(rows,mode,waiting)
     if active<#members then action(rows,L["Request update"],"sync") end
     if selected then action(rows,L["Back to current quest"],"reset") end
   end
@@ -951,6 +977,7 @@ end
 function QT.PartyClick(data)
   if InCombatLockdown() then return end
   local op,id=data.op,data.value
+  if QT.PartyPauseRemaining() and op~="rejoin" then return end
   if op=="needs" then
     local view=QT.partyDemo or details
     view.detailID,view.detailPage=data.page and id or nil,data.page
@@ -988,6 +1015,10 @@ function QT.PartyClick(data)
     end
     QT.RefreshPartyRows()
     return
+  elseif op=="pause" then
+    if not QT.PauseParty() then return end
+  elseif op=="rejoin" then
+    if not QT.RejoinParty() then return end
   elseif op=="priority" or op=="resume" then
     if op=="resume" then QT.SetPartyPriority(nil)
     elseif not QT.SetPartyPriority(id,data.step) then QT.RefreshPartyRows(); return end
@@ -1052,6 +1083,20 @@ function QT.PartyClick(data)
 end
 
 function QT.PartyCommand(msg)
+  if msg=="party resume" and QT.RejoinParty() then
+    print("Quest Triage · "..L["Party route sharing enabled."])
+    return
+  end
+  if msg=="party pause" then QT.PauseParty() end
+  local left=QT.PartyPauseRemaining()
+  if left then
+    print("Quest Triage · "..L["Sharing paused"].." · "..pauseTime(left).." · /questtriage party resume")
+    return
+  end
+  if msg=="party pause" or msg=="party resume" then
+    print("Quest Triage · "..L["No active pause. Check party sync outside combat."])
+    return
+  end
   if msg=="party quests" and not QT.partyDemo and QuestTriageCharDB.sharePlan and not InCombatLockdown() and IsInGroup() and not IsInRaid() then
     if QuestTriageDB.opts.compact then compactFolded=false else folded=false end
     page=1

@@ -1121,7 +1121,7 @@ local function insertPartyRows(specs,quests,plan)
   local partyRows=QT.PartyRows(quests,plan,hero and hero.questID)
   feedback(hero,partyRows and partyRows[1],d)
   if hero and hero.style=="hero" then
-    hero.partyHint=partyRows and not d and hero.planned and plan and plan.partyHint or nil
+    hero.partyHint=partyRows and not d and not QT.PartyPauseRemaining() and hero.planned and plan and plan.partyHint or nil
     if hero.partyHint==L["Everyone is ready."] and partyRows[1].allReady then hero.partyHint=nil end
     if partyRows and d and d.live and d.hint and d.id==hero.questID then
       hero.partyHint=L["Preview · %s"]:format(d.hint)
@@ -1523,7 +1523,7 @@ local function panelTick()
   if pending or planner.active then return end
   QT.CheckArrival()
   local age = GetTime() - lastRefresh
-  local sharing = QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid()
+  local sharing = QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid() and not QT.PartyPauseRemaining()
   if age >= (sharing and 10 or 30) or (sharing and QT.PartyStateChanged())
       or (partyDirty and not partyQueued and not InCombatLockdown())
       or (lastGuide == "loading" and QT.GuideState() ~= lastGuide) then
