@@ -26,7 +26,7 @@ end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
-  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"],L["Before leaving"],L["At the quest giver"]}
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"],L["Before leaving"],L["At the quest giver"],L["Vendor stop"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
 local trainingLevel=17
 
@@ -716,8 +716,18 @@ local function breakAction(rows,left,practice)
   local label=left and L["Rejoin party planning"] or L["Go solo · 5 min"]
   local tip={label,left and L["Rejoin now or wait for automatic sync."] or
     L["Pause sharing so teammates can move on. Clears party priorities, catch-up and meeting pins."]}
+  if practice then tip[2]=L["Practice only. Your real route stays unchanged."] end
   action(rows,label,practice and "practicePause" or left and "rejoin" or "pause",nil,tip)
   if left then rows[#rows].right=pauseTime(left) end
+end
+
+local function breakPreview(rows,d)
+  local paused=d.practicePause
+  rows[2]={style="zone",text=paused and L["Sharing paused"] or d.resolved or L["Vendor stop"]}
+  rows[3]={style="note",text=paused and L["Your party can move on while you sell."] or
+    d.resolved and L["Your party can see your progress again."] or L["Take a break without leaving the group."]}
+  breakAction(rows,paused and 300 or nil,true)
+  return demoNavigation(rows)
 end
 
 local function partyControls(rows,mode,waiting)
@@ -739,6 +749,7 @@ function QT.PartyRows(quests,plan,heroID)
   if not d and not QuestTriageCharDB.sharePlan then return end
   local left=not d and QT.PartyPauseRemaining()
   if left then
+    if InCombatLockdown() then return end
     local rows={}
     breakAction(rows,left)
     return rows
@@ -753,6 +764,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[1].style,rows[1].right,rows[1].folded="header",d.scene.."/"..#scenes,previewFolded(d) or false
     if rows[1].folded then return rows end
     if d.scene==14 then return giverPreview(rows,d) end
+    if d.scene==15 then return breakPreview(rows,d) end
     local title=d.scene==12 and (L["Training quest"].." · "..L["Level %d"]:format(trainingLevel)) or d.title
     if d.scene==13 then title=L["Training quest"] end
     rows[2]={style="zone",text=title,tip={title,scenes[d.scene]}}
@@ -993,6 +1005,9 @@ function QT.PartyClick(data)
       QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
       QT.partyDemo.practiceChain=op=="practiceChain"
+    elseif op=="practicePause" and QT.partyDemo.scene==15 then
+      QT.partyDemo.practicePause=not QT.partyDemo.practicePause
+      QT.partyDemo.resolved=L["Back in sync"]
     elseif op=="practicePickup" and QT.partyDemo.scene==14 then
       QT.partyDemo.pickups=id
     elseif op=="practiceLeave" and QT.partyDemo.scene==13 then
@@ -1011,6 +1026,7 @@ function QT.PartyClick(data)
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
       QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.leaving,QT.partyDemo.pickups=nil,nil,nil,nil
       QT.partyDemo.practiceChain,QT.partyDemo.practicePin,QT.partyDemo.practiceLevel=nil,nil,nil
+      QT.partyDemo.practicePause=nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()

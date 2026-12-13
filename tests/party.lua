@@ -280,6 +280,11 @@ for _,compact in ipairs({false,true}) do
   g:flush()
   assert(not hero.partyHint and qt.lastSpecs.partyCount==1 and not button("overview"))
   assert(button("rejoin").right.label=="5 min left")
+  a.combat=true
+  a:event("PLAYER_REGEN_DISABLED")
+  assert(not button("rejoin") and qt.PartyPauseRemaining())
+  a.combat=false
+  a:event("PLAYER_REGEN_ENABLED")
   qt.PartyClick({op="mode",value="independent"})
   assert(qt.PartyMode()=="together")
   g.now=g.now+60
@@ -428,10 +433,27 @@ local function checkLayout(size,compact)
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
   cmd("party demo "..size)
-  for scene=1,14 do
+  for scene=1,15 do
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
-    if scene==14 then
+    if scene==15 then
+      assert(rows[2].text=="Vendor stop" and #rows==6)
+      local function practice(label)
+        for _,w in ipairs(p.env.buttons) do
+          if w:IsShown() and w.kind=="party" and w.data.op=="practicePause" then
+            assert(w.text.label==label and w.tip[2]:find("Practice only"))
+            w:OnClick("LeftButton")
+            assert(not p.qt.PartyPauseRemaining() and not p.db.sharePlan and g.sent==0)
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing vendor preview action")
+      end
+      local paused=practice("Go solo · 5 min")
+      assert(paused[2].text=="Sharing paused" and paused[4].right=="5 min left")
+      assert(practice("Rejoin party planning")[2].text=="Back in sync")
+      practice("Go solo · 5 min")
+    elseif scene==14 then
       assert(rows[2].text=="At the quest giver" and #rows==8)
     else
       assert(rows[2].text==(scene==12 and "Training quest · Level 17" or scene==13 and "Training quest" or "The Hunt") and #rows>=size+4)
@@ -609,6 +631,7 @@ local function checkLayout(size,compact)
     assert(right.x+right.width==p.env.QuestTriageFrame.width-20,"party buttons left an empty right gutter")
     left:OnClick("LeftButton")
   end
+  assert(p.qt.partyDemo.scene==1 and not p.qt.partyDemo.practicePause and not p.qt.partyDemo.resolved)
   p.qt.PartyClick({op="fold"})
   assert(#p.qt.lastSpecs==4)
   cmd("party stop")
