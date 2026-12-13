@@ -73,6 +73,12 @@ local function memberRow(name,p,extra,status)
     tone=tone,unavailable=status==L["Offline"] or status==L["Stale"]}
 end
 
+local function canShare(id)
+  return not InCombatLockdown() and not QuestTriageCharDB.hidden[id]
+      and QuestUtil and QuestUtil.ShareQuest and C_QuestLog.GetLogIndexForQuestID
+      and C_QuestLog.GetLogIndexForQuestID(id) and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id)
+end
+
 local function missingNotice(count)
   if count==1 then return L["Missing from one shared log. Eligibility unknown."] end
   return L["Missing from %d shared logs. Eligibility unknown."]:format(count)
@@ -580,7 +586,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)}
   end
   if missing>0 and not d then
-    if not InCombatLockdown() and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id) then
+    if canShare(id) then
       action(rows,L["Share with party"],"share",id,{missingNotice(missing)})
     else rows[#rows+1]={style="note",text=missingNotice(missing)} end
   end
@@ -659,9 +665,17 @@ function QT.PartyClick(data)
   elseif op=="inspect" then page,selected=nil,id
   elseif op=="cycle" then selected=id
   elseif op=="reset" then selected=nil
-  elseif op=="share" and IsInGroup() and not IsInRaid() and QuestTriageCharDB.sharePlan
-      and C_QuestLog.GetLogIndexForQuestID(id) and C_QuestLog.IsPushableQuest(id) then
-    QuestUtil.ShareQuest(id)
+  elseif op=="share" then
+    -- The displayed action can outlive a report or a roster change.
+    if canShare(id) then
+      for _,m in ipairs(QT.PartyMembers() or {}) do
+        if m.log and not m.log[id] then
+          QuestUtil.ShareQuest(id)
+          return
+        end
+      end
+    end
+    QT.RefreshPartyRows()
     return
   end
   if not QT.partyDemo and (op=="fold" or op=="cycle" or op=="reset" or op=="sync" or op=="overview" or op=="inspect") then

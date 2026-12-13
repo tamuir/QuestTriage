@@ -608,6 +608,30 @@ do
   assert(not b.qt.ProgressPending() and b.db.partySequence==2,"resync requests failed to coalesce")
 end
 
+-- Hiding a quest while a multi-page update is in flight must also
+-- withdraw its route and prevent the old queued page from being sent.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  a.qt.lastQuests={}
+  for i=1,40 do a.qt.lastQuests[i]={questID=100+i,objectives={{have=2,need=8}}} end
+  a:report(140,6)
+  a.qt.PartyTick(); g:flush()
+  assert(a.qt.ProgressPending() and b.qt.PartyFocus()==140)
+  a.db.hidden[140]=true
+  table.remove(a.qt.lastQuests)
+  a.qt.PartyLogChanged()
+  repeat
+    g.now=g.now+1
+    a.qt.PartyTick()
+    for _,packet in ipairs(g.queue) do assert(not packet.msg:find("140="),"sent a newly hidden quest") end
+    g:flush()
+  until not a.qt.ProgressPending()
+  local log=b.qt.PartyMembers()[1].log
+  assert(log[139] and not log[140] and not b.qt.PartyFocus(),"hidden quest still visible")
+end
+
 -- A local recap counts each hand-in once, even with multiple recipients.
 do
   local g=party(3)
@@ -644,8 +668,8 @@ do
   b.qt.lastQuests={{questID=101},{questID=104},{questID=105},{questID=106}}
   c.qt.lastQuests={{questID=101,isComplete=true},{questID=103}}
   b.qt.PartyTick(); c.qt.PartyTick(); g:flush()
-  local offered
-  a.env.QuestUtil={ShareQuest=function(id) offered=id end}
+  local offered,offers=nil,0
+  a.env.QuestUtil={ShareQuest=function(id) offered=id; offers=offers+1 end}
   a.env.C_QuestLog.IsPushableQuest=function(id) return id==102 end
   a.env.C_QuestLog.GetLogIndexForQuestID=function(id) return id==102 and 2 end
   -- Focus follows the first task after travel, not the first input job.
@@ -671,10 +695,29 @@ do
   for _,r in ipairs(qt.PartyRows(log)) do
     if r.data and r.data.op=="share" then
       a.combat=true; qt.PartyClick(r.data); assert(not offered)
-      a.combat=false; qt.PartyClick(r.data)
+      a.combat=false
+      a.locked=true; qt.PartyClick(r.data); assert(not offered)
+      a.locked=false
+      a.db.hidden[102]=true; qt.PartyClick(r.data); assert(not offered)
+      a.db.hidden[102]=nil
+      qt.PartyClick(r.data)
+      assert(offered==102)
+      offered=nil
+      g.now=g.now+4
+      for _,p in ipairs({b,c}) do
+        p.qt.lastQuests=log
+        p.qt.PartyLogChanged()
+        p.qt.PartyTick()
+      end
+      g:flush()
+      qt.PartyClick(r.data)
+      assert(not offered,"stale share button offered a quest everyone had")
+      g.now=g.now+51
+      qt.PartyClick(r.data)
+      assert(not offered,"shared without any current report")
     end
   end
-  assert(offered==102)
+  assert(offers==1)
 end
 
 -- A small shared-work preference should resolve a close call without changing XP or time.

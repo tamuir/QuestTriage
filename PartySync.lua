@@ -53,7 +53,7 @@ local function pack(quests,compact)
   local pages={""}
   for _,q in ipairs(quests) do
     local id=q.questID
-    if not issecretvalue(id) and id and id>0 and id<=999999999 then
+    if not issecretvalue(id) and id and id>0 and id<=999999999 and not QuestTriageCharDB.hidden[id] then
       local p=QT.PartyProgress(q)
       local prefix=id..(p.ready and "=1" or "=0")
       local entry=prefix..table.concat(p.counts,",")..";"
@@ -73,10 +73,21 @@ local function pack(quests,compact)
   return pages
 end
 
+-- A quest can be hidden after its page was queued. Discard all pages
+-- for that generation so the receiver cannot publish a mixed snapshot.
+local function containsHidden(pages)
+  local hidden=QuestTriageCharDB.hidden
+  if not next(hidden) then return false end
+  for id in pages.signature:gmatch("(%d+)=") do
+    if hidden[tonumber(id)] then return true end
+  end
+  return false
+end
+
 -- Send at most one page per tick. After a long pause receivers will have
 -- dropped the partial batch, so start again using the current quest log.
 function QT.SendProgress(quests)
-  if pending and GetTime()-lastFull>BATCH_TTL then QT.ResetPartySync() end
+  if pending and (GetTime()-lastFull>BATCH_TTL or containsHidden(pending)) then QT.ResetPartySync() end
   if not pending then
     local pages=pack(quests) or pack(quests,true)
     if not pages then return end
@@ -86,6 +97,7 @@ function QT.SendProgress(quests)
     -- Only our outgoing counter survives a UI reload. No peer data is saved.
     generation=(count(QuestTriageCharDB.partySequence)+1)%SEQUENCES
     QuestTriageCharDB.partySequence=generation
+    pages.signature=signature
     pending,index=pages,1
   end
   local msg=table.concat({"S",generation,index,#pending,pending[index]},":")

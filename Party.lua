@@ -610,6 +610,7 @@ function QT.SkipPartyWait(id)
 end
 
 function QT.PartyLogChanged()
+  if reportedFocus and QuestTriageCharDB.hidden[reportedFocus] then QT.RetirePartyPlan() end
   dirty=true
 end
 
@@ -675,7 +676,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
     end
   end
   local id=task and task.questID or (plan and plan.jobs[1] and plan.jobs[1].id)
-  if not id then QT.RetirePartyPlan(); return end
+  if not id or QuestTriageCharDB.hidden[id] then QT.RetirePartyPlan(); return end
   local me,quest=progressFor(quests,id)
   if skipped~=id then skipped=nil end
   if me and task and skipped~=id and QT.PartyMode()~="independent" then
