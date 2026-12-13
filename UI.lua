@@ -1248,7 +1248,6 @@ function QT.Render()
   if QuestTriageCharDB.sharePlan then QT.PartyLogChanged() end
   if not frame:IsShown() then record(); return end
   lastOrigin, lastRefresh = QT.PlayerLocation(), GetTime()
-  if QuestTriageCharDB.sharePlan then QT.ObservePartyLog(quests,lastOrigin) end
   local power = QT.ReadPower(player.level)
   local pct = player.xpMax and player.xpMax > 0 and math.floor(player.xp / player.xpMax * 100)
   local powerMode = QuestTriageDB.opts.style == "power"
@@ -1335,7 +1334,10 @@ function QT.Render()
     record(waited)
   end
 
-  if QuestTriageCharDB.sharePlan and (not powerMode or not canLevel or death) then QT.RetirePartyPlan() end
+  if QuestTriageCharDB.sharePlan then
+    if not powerMode or not canLevel or death then QT.RetirePartyPlan()
+    else QT.ObservePartyLog(quests,lastOrigin) end
+  end
   local closeToLevel = player.xpMax and player.xpMax > 0 and player.xp >= player.xpMax * 0.75
   if (powerMode or ready or closeToLevel) and canLevel and not death then
     if InCombatLockdown() or UnitOnTaxi("player") then
@@ -1860,7 +1862,12 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
   elseif event == "PLAYER_REGEN_DISABLED" then
     if QT.partyDemo and not QT.partyDemo.live then QT.StopPartyDemo() end
     planner.cancel()
-    if QT.lastSpecs and QT.UpdateFightRow(QT.lastSpecs, nil) then layout(QT.lastSpecs) end
+    local specs=QT.lastSpecs
+    local changed=specs and QT.UpdateFightRow(specs,nil)
+    -- Hide unavailable party controls immediately. The normal post-combat
+    -- refresh restores the player's view without changing its fold state.
+    if specs and specs.partyStart and not QT.partyDemo then QT.RefreshPartyRows()
+    elseif changed then layout(specs) end
     setFaded(true)
   elseif event == "PLAYER_REGEN_ENABLED" then
     QT.RetryPartyHello()

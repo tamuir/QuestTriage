@@ -1212,6 +1212,31 @@ do
   assert(not plan(false).partyHint)
 end
 
+-- Entering combat removes the party controls even with fading disabled.
+-- Repaint after combat restores the expanded view, without a planner call.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt,env=a.qt,a.env
+  qt.lastQuests={{questID=101,title="Camp"}}
+  b.qt.lastQuests=qt.lastQuests
+  b.qt.PartyTick(); g:flush()
+  env.QuestTriageFrame:Show()
+  env.QuestTriageDB.opts.fadeInCombat=false
+  qt.lastSpecs={{style="hero",text="Camp",questID=101}}
+  qt.Render=function() error("combat forced fresh planning") end
+  qt.PartyClick({op="fold",value=false})
+  local count=qt.lastSpecs.partyCount
+  assert(count>2)
+  local sent=g.sent
+  a.combat=true; a:event("PLAYER_REGEN_DISABLED")
+  assert(#qt.lastSpecs==1 and not qt.lastSpecs.partyStart)
+  a.combat=false; a:event("PLAYER_REGEN_ENABLED")
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs.partyCount==count and not qt.lastSpecs[2].folded and g.sent==sent)
+end
+
 -- The roster stays folded across detours. An ambiguous camp should lead
 -- to a review, never an invented pin or an automatic priority change.
 for _,compact in ipairs({false,true}) do
@@ -2576,6 +2601,11 @@ for size=2,5 do
   local p=plan(400)
   assert(p.steps[1].key=="wait:301" and p.steps[1].text=="Help Player2 · Pests")
   assert(p.steps[1].reason=="Grell · 2 left" and p.partyHint=="Then · Pick up Trail")
+  local player={level=16}
+  for _,compact in ipairs({true,false}) do
+    local specs=qt.BuildRows(qt.Triage(done,player),player,{},{style="power",plan=p,compact=compact})
+    assert(specs[1].text=="Help Player2 · Pests" and specs[1].sub=="Grell · 2 left")
+  end
   assert(plan(10,true).partyHint=="Then · Take the boat")
   b.far=true; assert(#plan(400).steps==1); b.far=false
   a.db.hidden[301]=true; assert(#plan(400).steps==1); a.db.hidden[301]=nil
