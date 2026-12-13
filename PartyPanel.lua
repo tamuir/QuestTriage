@@ -3,9 +3,9 @@ local _,QT=...
 local L=QT.L
 local folded,selected,page,compactFolded,returnPage
 local details={}
-local recentPickup
+local recentPickup,giver
 function QT.ResetPartyView()
-  recentPickup=nil
+  recentPickup,giver=nil,nil
   folded,selected,page,compactFolded,returnPage=nil,nil,nil,nil,nil
   details={}
 end
@@ -130,7 +130,9 @@ end
 -- After a pickup, offer a single manual share before the group moves on.
 -- The observed absence is a hint. Only the client can authorize the share.
 function QT.NotePartyPickup(id)
-  if issecretvalue(id) or not id or not QT.HasPartyPeer() or QT.partyDemo or QT.PartyMode()=="independent" then return end
+  if issecretvalue(id) or not id then return end
+  if giver then giver.offered[id]=nil end
+  if not QT.HasPartyPeer() or QT.partyDemo or QT.PartyMode()=="independent" then return end
   recentPickup={id=id,expires=GetTime()+45}
 end
 
@@ -406,6 +408,54 @@ local function questLabel(title,id,ambiguous)
   return ambiguous and ("#"..id.." · "..title) or title
 end
 
+-- This is a read-only hint. Accepting a quest still happens at the NPC.
+function QT.NotePartyGiver(guid,event,offered)
+  if not offered or not next(offered) then QT.ClosePartyGiver(); return end
+  giver={guid=guid,event=event,offered=offered}
+  -- Update the hint immediately, without waiting for the scheduled route search.
+  QT.RefreshPartyRows()
+end
+
+function QT.ClosePartyGiver(event)
+  if not giver then return end
+  if event=="GOSSIP_CLOSED" and giver.event~="GOSSIP_SHOW" then return end
+  if event=="QUEST_FINISHED" and giver.event~="QUEST_GREETING" then return end
+  giver=nil
+  QT.RefreshPartyRows()
+end
+
+local function giverRow(quests,members,heroID)
+  if not giver then return end
+  local guid=UnitGUID("npc")
+  if issecretvalue(guid) or guid~=giver.guid then giver=nil; return end
+  local list,blocked=QT.PartyGiverChoices(giver.offered,quests,members)
+  if not list then return end
+  local titles,tip={},{}
+  for _,title in pairs(giver.offered) do
+    if title then titles[title]=(titles[title] or 0)+1 end
+  end
+  for _,item in ipairs(list) do
+    item.label=questLabel(item.title,item.id,(titles[item.title] or 0)>1)
+    tip[#tip+1]=item.label.." · "..table.concat(item.names,", ")
+  end
+  -- Use the spare line for another shared pickup if Next already names one.
+  local first,more=list[1],#list-1
+  local text
+  if blocked then
+    text=blocked.." "..first.label
+  elseif heroID==first.id and not list[2] then
+    text=L["Also on this quest · %s"]:format(first.names[1]:match("^[^-]+"))
+  else
+    if heroID==first.id then first=list[2] end
+    for _,item in ipairs(list) do
+      if heroID==item.id then more=more-1; break end
+    end
+    text=L["Pick up here · %s"]:format(first.label)
+  end
+  local right=more>0 and L["+%d more"]:format(more) or L["%d nearby"]:format(#first.names)
+  return {style="note",text=text,right=right,tip=tip,tone=blocked and "amber" or "mint"}
+end
+
 local function priorityTip(choice)
   local step=choice.step
   local same=step and step.title==choice.title
@@ -651,8 +701,10 @@ function QT.PartyRows(quests,plan,heroID)
     local inspecting=mode=="together" and not closed and selected
     local chosen=inspecting or (pin and pin.chosenID)
     local meeting=not waiting and (closed or not page) and QT.MeetingPoint(quests,members,chosen)
+    local offer
     if not waiting and not meeting and not QT.partyPriority and (closed or not (page or selected)) then
-      pickupToShare,missingNearby=pickupReminder(quests,members)
+      offer=giverRow(quests,members,heroID)
+      if not offer then pickupToShare,missingNearby=pickupReminder(quests,members) end
     end
     action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
@@ -665,12 +717,13 @@ function QT.PartyRows(quests,plan,heroID)
     if QT.partyPriority and not (waiting and closed) then
       action(rows,L["Resume automatic route"],"resume",nil,priorityTip(QT.partyPriority))
     end
+    if offer then rows[#rows+1]=offer end
     if pickupToShare then
       focus=pickupToShare.questID
       if closed then offerShare(rows,pickupToShare,missingNearby) end
     end
     if closed then
-      compactStatus(rows,quests,members,focus,waiting or QT.partyPriority or pickupToShare,meeting,mode)
+      compactStatus(rows,quests,members,focus,waiting or QT.partyPriority or pickupToShare or offer,meeting,mode)
       return rows
     end
     if meeting and (chosen or not QT.partyPriority or meeting.id==QT.partyPriority.id) then

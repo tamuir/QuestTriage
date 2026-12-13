@@ -1758,20 +1758,37 @@ end
 
 local function noteOffered(event)
   local guid = UnitGUID("npc")
-  if not guid or (issecretvalue and issecretvalue(guid)) then return end
+  if issecretvalue(guid) or not guid then QT.ClosePartyGiver(); return end
   local kind, _, _, _, _, id = strsplit("-", guid)
   local npcID = kind == "Creature" and tonumber(id)
-  if not npcID then return end
+  if not npcID then QT.ClosePartyGiver(); return end
   local offered = {}
+  local titles=QuestTriageCharDB.sharePlan and QT.HasPartyPeer() and not InCombatLockdown() and {}
+  local function remember(questID,title)
+    if issecretvalue(questID) or type(questID)~="number" or questID<=0 then return false end
+    offered[questID]=true
+    if titles then
+      titles[questID]=not issecretvalue(title) and type(title)=="string" and title~="" and title or false
+    end
+    return true
+  end
+  -- An incomplete list must not mark valid pickups as unavailable.
   if event == "GOSSIP_SHOW" then
-    for _, q in ipairs(C_GossipInfo.GetAvailableQuests()) do offered[q.questID] = true end
+    local available=C_GossipInfo.GetAvailableQuests()
+    if issecretvalue(available) or not available then QT.ClosePartyGiver(); return end
+    for _,q in ipairs(available) do
+      if issecretvalue(q) or not remember(q.questID,q.title) then QT.ClosePartyGiver(); return end
+    end
   else
-    for i = 1, GetNumAvailableQuests() do
-      local questID = select(5, GetAvailableQuestInfo(i))
-      if questID then offered[questID] = true end
+    local count=GetNumAvailableQuests()
+    if issecretvalue(count) or not count then QT.ClosePartyGiver(); return end
+    for i=1,count do
+      local questID=select(5,GetAvailableQuestInfo(i))
+      if not remember(questID,titles and GetAvailableTitle(i)) then QT.ClosePartyGiver(); return end
     end
   end
-  QT.NoteOffered(npcID, offered)
+  QT.NoteOffered(npcID,offered)
+  QT.NotePartyGiver(guid,event,titles)
   requestRender()
 end
 
@@ -1779,7 +1796,8 @@ for _, e in ipairs({ "ADDON_LOADED", "PLAYER_ENTERING_WORLD", "QUEST_LOG_UPDATE"
   "PLAYER_EQUIPMENT_CHANGED", "QUEST_ACCEPTED", "QUEST_TURNED_IN", "QUEST_REMOVED", "BAG_UPDATE_DELAYED",
   "UPDATE_INVENTORY_DURABILITY", "ZONE_CHANGED_NEW_AREA", "TRAINER_SHOW", "TRAINER_UPDATE",
   "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST",
-  "PLAYER_TARGET_CHANGED", "PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", "MERCHANT_SHOW", "HEARTHSTONE_BOUND", "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_COMPLETE" }) do
+  "PLAYER_TARGET_CHANGED", "PLAYER_INSIDE_QUEST_BLOB_STATE_CHANGED", "MERCHANT_SHOW", "HEARTHSTONE_BOUND", "GOSSIP_SHOW", "QUEST_GREETING", "QUEST_COMPLETE",
+  "GOSSIP_CLOSED", "QUEST_FINISHED", "QUEST_DETAIL", "QUEST_PROGRESS" }) do
   frame:RegisterEvent(e)
 end
 frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
@@ -1838,7 +1856,10 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     requestRender()
   elseif event == "GOSSIP_SHOW" or event == "QUEST_GREETING" then
     noteOffered(event)
+  elseif event == "GOSSIP_CLOSED" or event == "QUEST_FINISHED" or event == "QUEST_DETAIL" or event == "QUEST_PROGRESS" then
+    QT.ClosePartyGiver(event)
   elseif event == "QUEST_COMPLETE" then
+    QT.ClosePartyGiver()
     -- The reward window: name the choice that's a clear upgrade. A hint only; the pick stays yours.
     if (GetNumQuestChoices() or 0) > 1 then
       C_Timer.After(0.3, function() -- item stats can arrive a moment after the window opens
@@ -1860,6 +1881,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
       layout(rows)
     end
   elseif event == "PLAYER_REGEN_DISABLED" then
+    QT.ClosePartyGiver()
     if QT.partyDemo and not QT.partyDemo.live then QT.StopPartyDemo() end
     planner.cancel()
     local specs=QT.lastSpecs

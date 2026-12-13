@@ -865,6 +865,93 @@ do
   assert(g.sent==sent,"matching offers caused party traffic")
 end
 
+-- Both NPC list events feed the same single, non-clickable tracker row.
+-- Closing or switching dialogs cannot leave the previous giver on screen.
+for _,compact in ipairs({true,false}) do
+  local g=party(3)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt,env=a.qt,a.env
+  local guid="Creature-0-1-2-3-456-789"
+  local offers={{questID=401,title="Crossroads"},{questID=402,title="The Road"},{questID=403,title="The Road"}}
+  local updates=0
+  env.time=function() return g.now end
+  env.UnitGUID=function(token) assert(token=="npc"); return guid end
+  env.strsplit=function(_,s) return s:match("^(%a+)%-(%d+)%-(%d+)%-(%d+)%-(%d+)%-(%d+)%-(%d+)$") end
+  env.C_GossipInfo={GetAvailableQuests=function() return offers end}
+  env.GetNumAvailableQuests=function() return #offers end
+  env.GetAvailableQuestInfo=function(i) return false,0,false,false,offers[i].questID end
+  env.GetAvailableTitle=function(i) return offers[i].title end
+  env.C_QuestLog.GetLogIndexForQuestID=noop
+  env.C_QuestLog.GetTitleForQuestID=function(id) if id==401 then return "Known" end end
+  qt.NoteOffered=function(npc,ids)
+    updates=updates+1
+    assert(npc==456 and ids[401]==true and ids[402]==true and ids[403]==true)
+  end
+  b.qt.lastQuests={{questID=401},{questID=402}}
+  c.qt.lastQuests={{questID=402}}
+  b.qt.PartyTick(); c.qt.PartyTick(); g:flush()
+  env.QuestTriageDB.opts.compact=compact
+  env.QuestTriageFrame:Show()
+  qt.lastQuests={}
+  local hero={style="hero",text="Travel",questID=999,planned=true}
+  qt.lastSpecs={hero}
+  qt.Render=function() error("party-only redraw started a search") end
+  local sent=g.sent
+  local function draw()
+    qt.RefreshPartyRows()
+    assert(qt.lastSpecs[1]==hero and qt.lastSpecs.partyCount<=2)
+    return qt.lastSpecs[3]
+  end
+  a:event("GOSSIP_SHOW")
+  local row=qt.lastSpecs[3]
+  assert(row and row.text=="Pick up here · #402 · The Road" and row.right=="+1 more")
+  assert(not row.kind and not row.data and row.tip[1]:find("Player2") and row.tip[1]:find("Player3"))
+  assert(row.tip[2]:find("Crossroads") and #row.tip==2)
+  hero.questID=402
+  assert(draw().text=="Pick up here · Crossroads" and draw().right=="1 nearby")
+  a.db.hidden[401]=true
+  assert(draw().text=="Also on this quest · Player2")
+  a.db.hidden[401]=nil
+  hero.questID=999
+  env.C_QuestLog.GetNumQuestLogEntries=function() return 40,40 end
+  assert(draw().tone=="amber" and draw().text:find("quest log is full"))
+  env.C_QuestLog.GetNumQuestLogEntries=function() return 3,3 end
+  a:event("GOSSIP_CLOSED")
+  assert(not qt.lastSpecs[3])
+  a:event("QUEST_GREETING")
+  a:event("GOSSIP_CLOSED")
+  assert(draw().text==row.text,"late gossip close hid the greeting")
+  a:event("QUEST_DETAIL")
+  assert(not qt.lastSpecs[3])
+  a:event("QUEST_GREETING")
+  a:event("QUEST_FINISHED")
+  assert(not draw())
+  a:event("GOSSIP_SHOW")
+  a:event("QUEST_FINISHED")
+  assert(draw().text==row.text)
+  a:event("QUEST_ACCEPTED",402)
+  assert(draw().text=="Pick up here · Crossroads")
+  offers[1].title="SECRET"
+  a:event("QUEST_GREETING")
+  a.db.hidden[402]=true
+  assert(draw().text=="Pick up here · Known")
+  guid="SECRET"
+  a:event("GOSSIP_SHOW")
+  assert(not draw() and updates==5)
+  guid="Creature-0-1-2-3-456-789"
+  offers[3].questID="SECRET"
+  a:event("QUEST_GREETING")
+  assert(not draw() and updates==5,"incomplete menu poisoned the catalog")
+  offers[3].questID=403
+  a:event("GOSSIP_SHOW")
+  assert(draw())
+  guid="Creature-0-1-2-3-999-789"
+  assert(not draw() and g.sent==sent)
+end
+
 -- The acceptance event can offer one local, short-lived share while at
 -- a giver. Recheck everything on the actual click in both panel sizes.
 for _,compact in ipairs({true,false}) do
