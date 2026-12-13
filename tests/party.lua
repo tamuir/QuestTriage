@@ -288,10 +288,10 @@ local function checkLayout(size,compact)
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
   cmd("party demo "..size)
-  for scene=1,11 do
+  for scene=1,12 do
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
-    assert(rows[2].text=="The Hunt" and #rows>=size+4)
+    assert(rows[2].text==(scene==12 and "Training quest · Level 17" or "The Hunt") and #rows>=size+4)
     local specs=p.qt.lastSpecs
     assert(specs[1]==original and specs[2].text=="Real route" and specs[3].style=="header")
     assert(specs[specs.fightIndex].text=="Real log")
@@ -373,6 +373,28 @@ local function checkLayout(size,compact)
       if scene==2 then assert(result[2].right==size.."/"..size.." ready") end
       if scene==4 then assert(result[size+2].right~="Not listed") end
       if scene==5 then assert(not result[size+2].text:find("Far")) end
+    end
+    if scene==12 then
+      local function toggle(label)
+        for _,w in ipairs(p.env.buttons) do
+          if w:IsShown() and w.kind=="party" and w.data.op=="practiceLevel" then
+            assert(w.text.label==label)
+            w:OnClick("LeftButton")
+            assert(original==p.qt.lastSpecs[1] and not p.qt.partyPriority and g.sent==0)
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing level practice")
+      end
+      local stale={steps={{questID=999,icon="group",key="wait:999"}}}
+      assert(p.qt.PartyRows(nil,stale)[size+3].text==rows[size+3].text,"real wait changed the preview")
+      local low=rows[size+2]
+      assert(low.text:find("Level 14") and low.tone=="amber")
+      assert(rows[size+3].right==(size-2).."/"..(size-1))
+      local result=toggle("Practice level-up")
+      assert(result[size+2].text:find("Level 15") and not result[size+2].tone)
+      assert(result[size+3].text=="Route priority · +75%" and result[size+3].right==(size-1).."/"..(size-1))
+      assert(toggle("Reset preview")[size+3].text==rows[size+3].text)
     end
     if scene==11 then
       local function practice(label)

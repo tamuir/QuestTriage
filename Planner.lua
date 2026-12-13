@@ -219,7 +219,7 @@ local function assess(jobs, origin, travel, keep, previous, together)
   if extra>0 and reward>0 then
     -- Each job earns at most its own share of the 75% bonus, even in
     -- bundles with solo quests or a projected follow-up.
-    local boost=1+0.75*credit/reward
+    local boost=1+credit/reward
     score=score*boost*secs/math.max(1,secs+delay)
   end
   return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used,
@@ -817,6 +817,10 @@ local function continueChain(choice,peers,held,jobs,origin,travel,done)
   return route,search
 end
 
+function QT.PartyRankingBonus(fit,nearby)
+  return nearby>0 and 0.75*fit/nearby or 0
+end
+
 -- One estimate per candidate, outside the repeated trip search. Nearby peers
 -- share the travel leg. Use local reward as a proxy, since XP varies by level.
 local function groupWork(job,held,peers,playerLevel)
@@ -850,7 +854,7 @@ local function groupWork(job,held,peers,playerLevel)
   end
   if count==0 then return end
   job.partyXP=job.xp*count
-  job.partyCredit=job.xp*fit/nearby
+  job.partyCredit=job.xp*QT.PartyRankingBonus(fit,nearby)
   job.partyFit,job.partyNearby=fit,nearby
   if not own then return end
   if maximum then

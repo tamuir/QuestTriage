@@ -24,8 +24,9 @@ end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
-  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"]}
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
+local trainingLevel=17
 
 -- Use local labels and numeric goals. No simulated values reach the real quest log.
 local function demoQuest(d,player,ready)
@@ -38,7 +39,7 @@ local function demoQuest(d,player,ready)
     end
     objectives[i]={have=have,need=need,text=d.labels[i]}
   end
-  return {questID=d.id,title=d.title,isComplete=ready,objectives=objectives}
+  return {questID=d.id,title=d.title,isComplete=ready,objectives=objectives,level=d.scene==12 and trainingLevel or nil}
 end
 
 local function demoGroup(d)
@@ -48,7 +49,9 @@ local function demoGroup(d)
     local ready=d.scene==3 or (d.scene==2 and ((not last and #d.goals==1) or d.resolved))
     local p=QT.PartyProgress(demoQuest(d,i,ready))
     local online=d.scene~=6 or not last
-    list[i]={name=names[i],near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=online,
+    local level
+    if d.scene==12 then level=last and (d.practiceLevel and 15 or 14) or 16 end
+    list[i]={name=names[i],level=level,showLevel=d.scene==12,near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=online,
       leader=d.scene==8 and last,log=online and ((d.scene==4 and last and not d.resolved) and {} or {[d.id]=p})}
   end
   return list
@@ -79,7 +82,7 @@ local function memberRow(name,p,extra,status,member,id,level)
   if member and member.level then
     local label=L["Level %d"]:format(member.level)
     detail[1]=name.." · "..label
-    if note and p then extra=(extra or "").." · "..label end
+    if (note and p) or member.showLevel then extra=(extra or "").." · "..label end
   end
   if note then detail[#detail+1]=note end
   local right=status or L["Unknown"]
@@ -570,7 +573,8 @@ function QT.PartyRows(quests,plan,heroID)
     action(rows,L["Party preview"],"fold",nil,{L["Simulated party"],scenes[d.scene]})
     rows[1].style,rows[1].right,rows[1].folded="header",d.scene.."/"..#scenes,previewFolded(d) or false
     if rows[1].folded then return rows end
-    rows[2]={style="zone",text=d.title,tip={d.title,scenes[d.scene]}}
+    local title=d.scene==12 and (L["Training quest"].." · "..L["Level %d"]:format(trainingLevel)) or d.title
+    rows[2]={style="zone",text=title,tip={title,scenes[d.scene]}}
   end
   local first=plan and plan.steps[1]
   local waiting=first and first.icon=="group" and first.key and first.key:match("^wait:")
@@ -661,7 +665,7 @@ function QT.PartyRows(quests,plan,heroID)
   end
   if not d and not byID[selected] then selected=nil end
   if not d and not QT.partyPriority and mode~="independent" then catchUp(rows,members,byID) end
-  local id=(waiting and focus) or (byID[selected] and selected) or (byID[focus] and focus) or best or choices[1]
+  local id=d and d.id or (waiting and focus) or (byID[selected] and selected) or (byID[focus] and focus) or best or choices[1]
   local q=byID[id]
   local me
   local missing,needed,ready=0,0,0
@@ -702,7 +706,16 @@ function QT.PartyRows(quests,plan,heroID)
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
     -- In the help and sharing scenarios, the action already names the
     -- task. Keep the scenario on hover and show its outcome after practice.
-    if d.resolved or (d.scene~=2 and d.scene~=4 and d.scene~=10) then
+    if d.scene==12 then
+      local fit=0
+      for _,m in ipairs(members) do
+        if not QT.PartyAboveRange(m.level,q.level,m.log[id]) then fit=fit+1 end
+      end
+      local bonus=math.floor(100*QT.PartyRankingBonus(fit,#members)+0.5)
+      rows[#rows+1]={style="zone",text=L["Route priority · +%d%%"]:format(bonus),right=fit.."/"..#members,
+        tip={L["%s · %d/%d nearby teammates count toward priority"]:format(L["Training quest"],fit,#members),
+          L["This bonus changes trip ranking only. Your XP stays the same."]}}
+    elseif d.resolved or (d.scene~=2 and d.scene~=4 and d.scene~=10) then
       rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
     end
     if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
@@ -751,7 +764,10 @@ function QT.PartyRows(quests,plan,heroID)
         action(rows,L["Start catch-up"],"practiceChain",nil,tip)
       end
     end
-    if d.scene==11 then
+    if d.scene==12 then
+      action(rows,d.practiceLevel and L["Reset preview"] or L["Practice level-up"],"practiceLevel",nil,
+        {L["Mixed levels"],L["Practice only. Your real route stays unchanged."]})
+    elseif d.scene==11 then
       action(rows,d.resolved and L["Resume automatic route"] or L["Prioritize this quest"],"practicePriority",nil,
         {d.title,L["Practice only. Your real route stays unchanged."]})
     end
@@ -790,6 +806,8 @@ function QT.PartyClick(data)
       QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
       QT.partyDemo.practiceChain=op=="practiceChain"
+    elseif op=="practiceLevel" and QT.partyDemo.scene==12 then
+      QT.partyDemo.practiceLevel=not QT.partyDemo.practiceLevel
     elseif op=="practicePriority" and QT.partyDemo.scene==11 then
       if QT.partyDemo.resolved then QT.partyDemo.resolved=nil
       else QT.partyDemo.resolved=L["Priority active"] end
@@ -801,7 +819,7 @@ function QT.PartyClick(data)
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
       QT.partyDemo.resolved,QT.partyDemo.detailID=nil,nil
-      QT.partyDemo.practiceChain,QT.partyDemo.practicePin=nil,nil
+      QT.partyDemo.practiceChain,QT.partyDemo.practicePin,QT.partyDemo.practiceLevel=nil,nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()
