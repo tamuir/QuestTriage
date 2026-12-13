@@ -821,6 +821,50 @@ do
   assert(offers==1)
 end
 
+-- A real offer is stronger than a catalog guess. Count only nearby full
+-- quest logs. A leader's active quest breaks ties, then the quest ID.
+do
+  local g=party(5)
+  local leader,a,b,c,d=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt,env=a.qt,a.env
+  local offered={[101]="Grove",[102]="Woods",[103]="Camp",[104]="Mine",[105]="Outpost",[106]="Inn"}
+  leader.qt.lastQuests={{questID=102},{questID=103},{questID=104},{questID=105},{questID=106}}
+  b.qt.lastQuests={{questID=101},{questID=102},{questID=103,isComplete=true}}
+  c.qt.lastQuests={{questID=101},{questID=103}}
+  for _,p in ipairs({leader,b,c}) do p.qt.PartyTick() end
+  leader:report(102,1)
+  d:report(101,2)
+  g:flush()
+  env.C_QuestLog.GetLogIndexForQuestID=function(id) if id==104 then return 1 end end
+  a.db.hidden[105],a.db.deferred[106]=true,{}
+  local sent=g.sent
+  local function choices(log) return qt.PartyGiverChoices(offered,log or {},qt.PartyMembers()) end
+  local list=choices()
+  assert(#list==3 and list[1].id==103 and #list[1].names==3)
+  assert(list[2].id==102 and list[3].id==101 and #list[3].names==2)
+  assert(list[1].title=="Camp" and list[2].leader)
+  g.now=g.now+31
+  assert(choices()[2].id==101,"stale leader route broke a tie")
+  b.far=true
+  assert(#choices()[1].names==2)
+  env.C_QuestLog.GetLogIndexForQuestID=function(id) if id==104 then return "SECRET" end end
+  local mine=choices({{questID=103}})
+  assert(#mine==2 and mine[1].id==101)
+  a.db.partyMode="independent"
+  assert(not choices())
+  a.db.partyMode="together"
+  b.far=false
+  env.C_QuestLog.GetNumQuestLogEntries=function() return 40,40 end
+  local full,blocked=choices()
+  assert(full and blocked=="Your quest log is full.")
+  g.now=g.now+20
+  assert(not choices(),"expired reports still recommended a pickup")
+  assert(g.sent==sent,"matching offers caused party traffic")
+end
+
 -- The acceptance event can offer one local, short-lived share while at
 -- a giver. Recheck everything on the actual click in both panel sizes.
 for _,compact in ipairs({true,false}) do

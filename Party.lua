@@ -376,6 +376,47 @@ function QT.PartyQuestTitle(id)
   if not issecretvalue(title) and type(title)=="string" and title~="" then return title end
 end
 
+-- The NPC's actual offer list is authoritative here. A current route
+-- alone never establishes that someone has accepted an offered quest.
+function QT.PartyGiverChoices(offered,quests,members)
+  if not offered or not members or QT.partyDemo or QT.PartyMode()=="independent" or not sharing() then return end
+  local held,list={},{}
+  for _,q in ipairs(quests or {}) do
+    if q.questID then held[q.questID]=true end
+  end
+  local db=QuestTriageCharDB
+  local api=C_QuestLog
+  for id,title in pairs(offered) do
+    if not held[id] and not db.hidden[id] and not db.deferred[id] then
+      local index=api.GetLogIndexForQuestID and api.GetLogIndexForQuestID(id)
+      if not issecretvalue(index) and not index then
+        local item
+        for _,m in ipairs(members) do
+          if m.near and m.log and m.log[id] then
+            if not item then
+              item={id=id,title=title or QT.PartyQuestTitle(id) or "#"..id,names={}}
+              list[#list+1]=item
+            end
+            item.names[#item.names+1]=m.name
+            if m.leader and m.id==id then item.leader=true end
+          end
+        end
+      end
+    end
+  end
+  if not list[1] then return end
+  table.sort(list,function(a,b)
+    if #a.names~=#b.names then return #a.names>#b.names end
+    if a.leader~=b.leader then return a.leader==true end
+    return a.id<b.id
+  end)
+  local _,count=api.GetNumQuestLogEntries()
+  local limit=api.GetMaxNumQuestsCanAccept()
+  if issecretvalue(count) or issecretvalue(limit) or not count or not limit then return end
+  if count>=limit then return list,L["Your quest log is full."] end
+  return list
+end
+
 -- Known reasons on this character only. No reason means unknown, never
 -- a promise that the NPC will offer the quest or a share will succeed.
 function QT.PartyPickupBlocker(id,byID)
