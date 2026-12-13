@@ -603,7 +603,11 @@ function QT.PartyRows(quests,plan,heroID)
     action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right,rows[1].folded="header",label,closed
-    if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
+    if waiting then
+      action(rows,L["Continue anyway"],"skip",first.skipID or focus)
+      rows[#rows].data.helpID=first.questID
+      rows[#rows].data.departure=first.departure
+    end
     if QT.partyPriority and not (waiting and closed) then
       action(rows,L["Resume automatic route"],"resume",nil,priorityTip(QT.partyPriority))
     end
@@ -838,7 +842,9 @@ function QT.PartyClick(data)
   elseif op=="cancelCatch" then QT.catchTarget=nil
   elseif op=="fold" then
     if QuestTriageDB.opts.compact then compactFolded=id else folded=id end
-  elseif op=="skip" then QT.SkipPartyWait(id)
+  elseif op=="skip" then
+    if data.departure then id=nil end
+    QT.SkipPartyWait(id,data.helpID)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
   elseif op=="sync" then QT.ResyncParty()
   elseif op=="overview" then page,selected,returnPage=id,nil,nil

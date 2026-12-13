@@ -1246,6 +1246,7 @@ function QT.Render()
   if QuestTriageCharDB.sharePlan then QT.PartyLogChanged() end
   if not frame:IsShown() then record(); return end
   lastOrigin, lastRefresh = QT.PlayerLocation(), GetTime()
+  if QuestTriageCharDB.sharePlan then QT.ObservePartyLog(quests,lastOrigin) end
   local power = QT.ReadPower(player.level)
   local pct = player.xpMax and player.xpMax > 0 and math.floor(player.xp / player.xpMax * 100)
   local powerMode = QuestTriageDB.opts.style == "power"

@@ -6,6 +6,7 @@ local replies, retryHello = {}, false
 local withdrawn, retrySync, retryJoinAt = {}, false, nil
 local skipped, lastRequest, lastResponse, leavePending, lastRepair
 local heard, dirty, roster = {}, true, {}
+local fieldWork
 local nextPinCheck=0
 local function checkMeetingPin(force)
   local pin=QT.PinInfo and QT.PinInfo()
@@ -28,6 +29,7 @@ local function refresh()
   if QT.RequestPartyRefresh then QT.RequestPartyRefresh() end
 end
 function QT.ResetPartyPlan()
+  fieldWork=nil
   QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
   peers, heard, lastSent, skipped = {}, {}, -10, nil
   lastRepair,retrySync,retryJoinAt=nil,false,nil
@@ -113,6 +115,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   for key in pairs(withdrawn) do if not members[key] then withdrawn[key]=nil end end
   if not next(members) then
+    fieldWork=nil
     QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
     retrySync,retryJoinAt=false,nil
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
@@ -127,7 +130,7 @@ function QT.PartyRosterChanged()
   for key in pairs(members) do if not roster[key] then joined=true end end
   roster=members
   checkDirections()
-  if joined then QT.AnnounceParty() end
+  if joined then fieldWork=nil; QT.AnnounceParty() end
 end
 
 function QT.RetryPartyHello()
@@ -601,8 +604,38 @@ function QT.SameObjectives(objectives,p)
   return true
 end
 
+-- Remember only work observed during this group. The client can drop
+-- objective text on completion, before the last teammate earns credit.
+local HELP_SECONDS,HELP_RADIUS=90,100
+function QT.ObservePartyLog(quests,here)
+  if not next(heard) or QT.PartyMode()=="independent" or QT.partyDemo then
+    fieldWork=nil
+    return
+  end
+  local current,now={},GetTime()
+  for _,q in ipairs(quests) do
+    local id=q.questID
+    if id and not q.isFailed and not q.deferred and not QuestTriageCharDB.hidden[id] then
+      local old=fieldWork and fieldWork[id]
+      if not q.isComplete then
+        if q.objectives and q.objectives[1] then current[id]=q.objectives end
+      elseif old then
+        if not old.at then old={at=now,origin=here,objectives=old} end
+        if now-old.at<HELP_SECONDS and QT.LegDistance(old.origin,here)<=HELP_RADIUS then
+          current[id]=old
+        end
+      end
+    end
+  end
+  fieldWork=current
+end
+
 function QT.PartyNeeds(q,me,members,nearbyOnly)
   local objectives=q and q.objectives
+  if q and q.isComplete and not (objectives and objectives[1]) then
+    local recent=fieldWork and fieldWork[q.questID]
+    objectives=recent and recent.objectives
+  end
   if not objectives or #objectives==0 or #objectives>8 then return end
   local groups={}
   local function record(name,p,mine)
@@ -702,8 +735,9 @@ function QT.PartyAdvice(id,me,members,quest)
   end
 end
 
-function QT.SkipPartyWait(id)
+function QT.SkipPartyWait(id,helpID)
   skipped=id
+  if fieldWork and helpID then fieldWork[helpID]=nil end
 end
 
 function QT.PartyLogChanged()
@@ -719,6 +753,7 @@ end
 -- The background ticker still reports objectives when the planner is closed.
 -- Coalesce rapid toggles and defer the withdrawal through combat or chat locks.
 function QT.RetirePartyPlan()
+  fieldWork=nil
   QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
   QT.catchTarget,QT.catchUp=nil,nil
   if not reportedAt then return end
@@ -770,6 +805,23 @@ local function progressFor(quests,id)
   end
 end
 
+-- Recheck the current area even when the next trip starts with a different
+-- quest. A short walk, an unknown distance or a manual detour stays quiet.
+local function beforeLeaving(first,origin,quests,members)
+  if not fieldWork or QT.partyPriority or QT.catchTarget or QT.PartyMode()~="together" then return end
+  local distance=QT.LegDistance(origin,first.loc)
+  if not (first.travel and first.icon=="goto") and (distance<150 or distance==math.huge) then return end
+  for _,q in ipairs(quests) do
+    local id=q.questID
+    local recent=fieldWork[id]
+    if q.isComplete and recent and recent.at and not q.timeLeft and not QuestTriageCharDB.hidden[id] then
+      local me=QT.PartyProgress(q)
+      local note,help,lines,name=QT.PartyAdvice(id,me,members,q)
+      if help then return q,me,note,lines,name end
+    end
+  end
+end
+
 function QT.UpdatePartyPlan(plan,quests,travel)
   QT.catchUp,QT.partyChoices,QT.partySteps=nil,nil,nil
   if not sharing() then return end
@@ -791,7 +843,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if not id or QuestTriageCharDB.hidden[id] then QT.RetirePartyPlan(); return end
   local me,quest=progressFor(quests,id)
   if skipped~=id then skipped=nil end
-  if me and task and skipped~=id and QT.PartyMode()~="independent" then
+  if task and (me or fieldWork) and skipped~=id and QT.PartyMode()~="independent" then
     local members=QT.PartyMembers()
     local hint,wait,needs,helper=QT.PartyAdvice(id,me,members,quest)
     -- Match the displayed stop exactly. A different NPC, objective or travel
@@ -814,11 +866,19 @@ function QT.UpdatePartyPlan(plan,quests,travel)
         end
       end
     end
-    if wait and task.icon=="turnin" then
+    local departure
+    if not wait and not (quest and quest.timeLeft) and not plan.catchingUp then
+      local recent,progress,note,lines,name=beforeLeaving(first,travel.origin,quests,members)
+      if recent then
+        id,me,quest=recent.questID,progress,recent
+        hint,departure,needs,helper=note,true,lines,name
+      end
+    end
+    if departure or (wait and task.icon=="turnin") then
       local title=quest.title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
       local action=helper and L["Help %s · %s"]:format(helper,title) or L["Help your party · %s"]:format(title)
       table.insert(plan.steps,1,{text=action,
-        key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs,skipID=task.questID})
+        key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs,skipID=task.questID,departure=departure})
       plan.partyHint=L["Then · %s"]:format(first.text)
     else
       plan.partyHint=hint

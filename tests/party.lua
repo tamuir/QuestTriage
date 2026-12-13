@@ -2382,6 +2382,76 @@ for _,compact in ipairs({false,true}) do
   qt.StopPartyDemo()
   assert(g.sent==0 and not p.db.sharePlan)
 end
+-- Finishing the last local credit can switch the route to a completely
+-- unrelated pickup. Help nearby teammates before a long departure only.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt=a.qt
+  local function hunt(n)
+    return {questID=301,title="Pests",isComplete=n==6,objectives={{text="Grell: "..n.."/6",have=n,need=6}}}
+  end
+  local function send(n)
+    b.qt.lastQuests={hunt(n)}
+    b.qt.PartyLogChanged(); b.qt.PartyTick(); g:flush()
+  end
+  local done={{questID=301,title="Pests",isComplete=true,objectives={},loc=at(600)}}
+  local function plan(distance,ride,here)
+    here=here or at(0)
+    qt.ObservePartyLog(done,here)
+    local nextStep={icon="pickup",questID=302,loc=distance and at(distance),text="Pick up Trail"}
+    local steps={nextStep}
+    if ride then table.insert(steps,1,{travel=true,icon="goto",text="Take the boat",loc=at(8)}) end
+    local p={jobs={{id=302}},steps=steps,seconds=140,xp=100}
+    qt.UpdatePartyPlan(p,done,qt.ReadTravel(here))
+    assert(p.steps[#steps]==nextStep and p.xp==100 and p.seconds==140)
+    return p
+  end
+  local function reset()
+    qt.ObservePartyLog({hunt(5)},at(0))
+    qt.ObservePartyLog(done,at(0))
+  end
+  send(4)
+  assert(#plan(400).steps==1,"old hand-in held a new trip on login")
+  reset()
+  assert(#plan(40).steps==1 and #plan(nil).steps==1)
+  local p=plan(400)
+  assert(p.steps[1].key=="wait:301" and p.steps[1].text=="Help Player2 · Pests")
+  assert(p.steps[1].reason=="Grell · 2 left" and p.partyHint=="Then · Pick up Trail")
+  assert(plan(10,true).partyHint=="Then · Take the boat")
+  b.far=true; assert(#plan(400).steps==1); b.far=false
+  a.db.hidden[301]=true; assert(#plan(400).steps==1); a.db.hidden[301]=nil
+  reset()
+  assert(#plan(400,false,at(110)).steps==1 and #plan(400).steps==1,"returned to an old alert")
+  reset()
+  local rows=qt.PartyRows(done,plan(400))
+  assert(#rows==2 and rows[2].data.op=="skip" and rows[2].data.value==302)
+  qt.Render=noop
+  qt.PartyClick(rows[2].data)
+  assert(#plan(400).steps==1)
+  b:report(303,2); g:flush()
+  qt.UpdatePartyPlan({steps={{icon="pickup",questID=303}},jobs={{id=303}}},done,qt.ReadTravel(at(0)))
+  assert(#plan(400).steps==1,"ignored skip after a different detour")
+  reset()
+  g.now=g.now+4; send(6)
+  assert(#plan(400).steps==1,"teammate complete")
+  g.now=g.now+4; send(4)
+  reset()
+  assert(#plan(400).steps==2)
+  g.now=g.now+51
+  assert(#plan(400).steps==1,"stale report held the route")
+  g.now=g.now+40; send(4)
+  assert(#plan(400).steps==1,"old completion reminder returned")
+  reset()
+  a.db.partyMode="independent"
+  assert(#plan(400).steps==1)
+  a.db.partyMode="together"
+  assert(#plan(400).steps==1)
+end
+
 -- A trip can finish several quests at one NPC. Do not fly away while
 -- someone nearby still needs help on a later hand-in at that same stop.
 do
