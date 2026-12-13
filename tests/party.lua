@@ -1336,6 +1336,31 @@ do
   end
 end
 
+-- Discovery succeeded, but both opt-in requests were lost. Retry once,
+-- never send a log until another player has actually confirmed sharing.
+for _,accept in ipairs({true,false}) do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(accept)
+  g.queue={}
+  a.qt.lastQuests={{questID=101,isComplete=true}}
+  b.qt.lastQuests={{questID=102,isComplete=true}}
+  local sent=g.sent
+  g.now=g.now+6
+  a.qt.PartyTick()
+  assert(g.sent==sent+1 and g.queue[1].msg=="?","lost opt-in handshake stalled the party")
+  g:flush()
+  b.qt.PartyTick(); g:flush()
+  sent=g.sent
+  g.now=g.now+11
+  a.qt.PartyTick(); g:flush()
+  if accept then
+    assert(a.qt.PartyMembers()[1].log[102].ready and b.qt.PartyMembers()[1].log[101].ready)
+  else
+    assert(g.sent==sent and not a.qt.HasPartyPeer() and not b.db.sharePlan and b.prompts==1)
+  end
+end
+
 -- Losing the entire initial log leaves no partial batch. After the
 -- handshake allow one request per silent peer, with no retry loop.
 for size=2,5 do

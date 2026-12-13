@@ -3,7 +3,7 @@ local _, QT = ...
 local L = QT.L
 local peers, lastSent, lastHello = {}, -10, -5
 local replies, retryHello = {}, false
-local withdrawn, retrySync = {}, false
+local withdrawn, retrySync, retryJoinAt = {}, false, nil
 local skipped, lastRequest, lastResponse, leavePending, lastRepair
 local heard, dirty, roster = {}, true, {}
 local nextPinCheck=0
@@ -29,7 +29,7 @@ local function refresh()
 end
 function QT.ResetPartyPlan()
   peers, heard, lastSent, skipped = {}, {}, -10, nil
-  lastRepair,retrySync=nil,false
+  lastRepair,retrySync,retryJoinAt=nil,false,nil
   QT.ResetPartyView()
   checkMeetingPin(true)
   QT.catchTarget,QT.catchUp=nil,nil
@@ -112,7 +112,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   for key in pairs(withdrawn) do if not members[key] then withdrawn[key]=nil end end
   if not next(members) then
-    retrySync=false
+    retrySync,retryJoinAt=false,nil
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
     reportedFocus,reportedAt,withdrawPending=nil,nil,nil
     QT.ResetPartyView()
@@ -182,6 +182,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       if msg=="X" then
         peers[key],heard[key],withdrawn[key]=nil,nil,true
+        retryJoinAt=nil
         checkDirections()
         refresh()
         return
@@ -277,6 +278,7 @@ end
 function QT.ResyncParty()
   if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
   coverIncomplete()
+  if not lastRequest and not next(heard) then retryJoinAt=GetTime()+6 end
   lastRequest,lastSent,retrySync=GetTime(),-10,false
   QT.RequestPartySnapshot()
   C_ChatInfo.SendAddonMessage("QTLevel1","?","PARTY")
@@ -631,8 +633,18 @@ end
 function QT.PartyTick()
   if not IsInGroup() or IsInRaid() then return end
   QT.RetryPartyHello()
-  if not sharing() or not next(heard) then return end
+  if not sharing() then return end
   local now=GetTime()
+  if not next(heard) then
+    -- If discovery succeeded but the first request went missing, retry
+    -- only the handshake. A greeting alone never permits a log broadcast.
+    if retryJoinAt and now>=retryJoinAt then
+      retryJoinAt=nil
+      if next(replies) then QT.ResyncParty() end
+    end
+    return
+  end
+  retryJoinAt=nil
   if withdrawPending then
     withdrawPending,lastSent=nil,-10
     C_ChatInfo.SendAddonMessage("QTLevel1","Q:0:-1","PARTY")
