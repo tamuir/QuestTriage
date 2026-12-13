@@ -137,7 +137,9 @@ Open **Options → AddOns → Quest Triage → Party** and enable **Plan with yo
 
 Click **Rejoin party planning** to return early. Otherwise sharing resumes after five minutes, even with the panel closed, once combat and chat restrictions clear. Your saved party mode stays the same. Leaving the group, joining a raid or reloading ends the pause. Turning sharing off cancels automatic return.
 
-Try `/questtriage party demo 3 15` while solo to practice the vendor stop and rejoin immediately.
+When someone pauses or turns sharing off, the other players see **Not sharing** in the expanded roster if at least two players are still synced. The tracker leaves that person out of ready counts and update requests. In a duo, the party section disappears for the remaining player. A missing or expired report still prevents the tracker from declaring everyone ready.
+
+Try `/questtriage party demo 3 15` while solo. Watch **Arwyn's view** change from 2/3 ready to 2/2 when you take a break. Rejoin to see your progress return. Try `/questtriage party demo 2 15` for the duo version.
 
 **Mixed levels and quest chains.** In Level together, a shared quest can earn up to 75% more weight in the trip ranking before travel and extra work are taken into account. The bonus scales with the share of nearby teammates who have the quest and can work on it. If only one of two nearby teammates has it, the bonus is 37.5%. A teammate more than two levels below the quest still contributes to the time estimate, but only counts toward the bonus once ready to hand in or within two levels. The planner uses levels visible in your client. An unknown level leaves the usual shared quest preference in place. A current route alone can confirm a match, but only a current quest log counts as evidence of a missing quest.
 
