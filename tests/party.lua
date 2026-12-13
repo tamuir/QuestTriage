@@ -288,10 +288,10 @@ local function checkLayout(size,compact)
   p.qt.lastSpecs={original,{style="routeStop",text="Real route"},{style="note",text="Real log"},fightIndex=3}
   local cmd=p.env.SlashCmdList.QUESTTRIAGE
   cmd("party demo "..size)
-  for scene=1,12 do
+  for scene=1,13 do
     assert(p.qt.partyDemo.scene==scene)
     local rows=p.qt.PartyRows()
-    assert(rows[2].text==(scene==12 and "Training quest · Level 17" or "The Hunt") and #rows>=size+4)
+    assert(rows[2].text==(scene==12 and "Training quest · Level 17" or scene==13 and "Training quest" or "The Hunt") and #rows>=size+4)
     local specs=p.qt.lastSpecs
     assert(specs[1]==original and specs[2].text=="Real route" and specs[3].style=="header")
     assert(specs[specs.fightIndex].text=="Real log")
@@ -373,6 +373,26 @@ local function checkLayout(size,compact)
       if scene==2 then assert(result[2].right==size.."/"..size.." ready") end
       if scene==4 then assert(result[size+2].right~="Not listed") end
       if scene==5 then assert(not result[size+2].text:find("Far")) end
+    end
+    if scene==13 then
+      local function choose(label)
+        for _,w in ipairs(p.env.buttons) do
+          if w:IsShown() and w.kind=="party" and w.text.label==label then
+            w:OnClick("LeftButton")
+            assert(p.qt.lastSpecs[1]==original and not original.partyHint and not p.qt.PartyRecap() and g.sent==0)
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing departure button "..label)
+      end
+      assert(rows[size+3].text=="Help Arwyn · Wolf pelts · 2 left")
+      assert(rows[size+4].text=="Then · Take the boat")
+      local skip=choose("Continue anyway")
+      assert(skip[size+3].text=="Take the boat" and not skip[1].allReady)
+      choose("Reset preview")
+      local done=choose("Help a teammate")
+      assert(done[1].allReady and done[size+3].text=="Everyone is ready. Take the boat")
+      assert(choose("Reset preview")[size+3].text==rows[size+3].text)
     end
     if scene==12 then
       local function toggle(label)

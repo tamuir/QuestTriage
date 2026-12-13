@@ -26,12 +26,17 @@ end
 local modes={together=L["Level together"],leader=L["Follow leader"],independent=L["Independent"]}
 local nextMode={together="leader",leader="independent",independent="together"}
 local scenes={L["In progress"],L["Help a teammate"],L["Ready to turn in"],L["Missing quest"],
-  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"]}
+  L["Out of range"],L["Offline"],L["Flight unavailable"],L["New leader"],L["Hearthstone check"],L["Catch up"],L["Automatic route"],L["Mixed levels"],L["Before leaving"]}
 local names={"Arwyn","Thoran","Lin","Vela"}
 local trainingLevel=17
 
 -- Use local labels and numeric goals. No simulated values reach the real quest log.
 local function demoQuest(d,player,ready)
+  if d.scene==13 then
+    local complete=player~=1 or d.resolved~=nil
+    return {questID=d.id,title=L["Training quest"],isComplete=complete,
+      objectives={{text=L["Wolf pelts"],have=complete and 6 or 4,need=6}}}
+  end
   local objectives={}
   local focus=d.scene==2 and player>0 and (d.focus+player-2)%#d.goals+1 or d.focus
   for i,need in ipairs(d.goals) do
@@ -629,6 +634,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[1].style,rows[1].right,rows[1].folded="header",d.scene.."/"..#scenes,previewFolded(d) or false
     if rows[1].folded then return rows end
     local title=d.scene==12 and (L["Training quest"].." · "..L["Level %d"]:format(trainingLevel)) or d.title
+    if d.scene==13 then title=L["Training quest"] end
     rows[2]={style="zone",text=title,tip={title,scenes[d.scene]}}
   end
   local first=plan and plan.steps[1]
@@ -753,7 +759,20 @@ function QT.PartyRows(quests,plan,heroID)
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
     -- In the help and sharing scenarios, the action already names the
     -- task. Keep the scenario on hover and show its outcome after practice.
-    if d.scene==12 then
+    if d.scene==13 then
+      local hint,wait,_,name=QT.PartyAdvice(id,me,members,q)
+      local trip=L["Take the boat"]
+      local tip={L["Before leaving"],L["Practice only. Your real route stays unchanged."]}
+      if wait and not d.leaving then
+        rows[#rows+1]={style="note",text=L["Help %s · %s"]:format(name,hint)}
+        rows[#rows+1]={style="note",text=L["Then · %s"]:format(trip)}
+        action(rows,L["Help a teammate"],"practice",L["Everyone is ready."],tip)
+        action(rows,L["Continue anyway"],"practiceLeave",true,tip)
+      else
+        rows[#rows+1]={style="note",text=d.leaving and trip or (hint.." "..trip)}
+        action(rows,L["Reset preview"],"practiceLeave",false,tip)
+      end
+    elseif d.scene==12 then
       local fit=0
       for _,m in ipairs(members) do
         if not QT.PartyAboveRange(m.level,q.level,m.log[id]) then fit=fit+1 end
@@ -855,6 +874,8 @@ function QT.PartyClick(data)
       QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
       QT.partyDemo.practiceChain=op=="practiceChain"
+    elseif op=="practiceLeave" and QT.partyDemo.scene==13 then
+      QT.partyDemo.leaving,QT.partyDemo.resolved=id,nil
     elseif op=="practiceLevel" and QT.partyDemo.scene==12 then
       QT.partyDemo.practiceLevel=not QT.partyDemo.practiceLevel
     elseif op=="practicePriority" and QT.partyDemo.scene==11 then
@@ -867,7 +888,7 @@ function QT.PartyClick(data)
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
-      QT.partyDemo.resolved,QT.partyDemo.detailID=nil,nil
+      QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.leaving=nil,nil,nil
       QT.partyDemo.practiceChain,QT.partyDemo.practicePin,QT.partyDemo.practiceLevel=nil,nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
