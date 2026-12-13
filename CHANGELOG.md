@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- Party advice reacts sooner when a teammate moves out of range, disconnects or loses an affordable flight. An update received during route planning now waits for the planner to finish.
+- Party sync recovers from lost initial requests, interrupted transfers and unusually large logs. Repeated requests no longer restart a transfer on its first page. Old or malformed updates cannot replace a newer complete report without a valid reset.
+- Hiding a quest discards queued progress containing it. **Share with party** rechecks that a teammate still needs the offer before asking WoW to share it.
+
 - The live party preview keeps the objective hint short and hides it when you expand the full breakdown.
 - **Level together** now compares what each nearby player still needs for each objective. Hover the Next card to see estimated extra time for teammates. Your own XP and leveling forecast stay personal.
 - Delayed quest and route reports no longer bring back a player who stopped sharing. Party sync retries a blocked sharing request after combat or chat restrictions end.
