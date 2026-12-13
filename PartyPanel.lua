@@ -292,7 +292,7 @@ local function liveRows(d,quests,plan)
     end
     rows[1].readyID,rows[1].allReady=q.id,ready==d.size
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
-    local hint,wait=QT.PartyAdvice(q.id,q.me,peers,q.quest)
+    local hint,wait,lines=QT.PartyAdvice(q.id,q.me,peers,q.quest)
     if hint then d.hint=wait and L["Help your party · %s"]:format(hint) or hint end
     if rows[1].folded then
       readiness(rows[1],q.quest,q.me,peers)
@@ -304,8 +304,11 @@ local function liveRows(d,quests,plan)
     rows[#rows+1]=memberRow(L["You"],q.me)
     for _,m in ipairs(peers) do rows[#rows+1]=memberRow(m.name,m.log[q.id]) end
     if ready<d.size then needsRow(rows,q.quest,q.me,peers,d.size-ready,d) end
-    if hint then
-      rows[#rows+1]={style="note",text=d.hint,tip={q.title,hint},previewHint=true}
+    -- The row above already says "Still working". Expanded details
+    -- include the full breakdown, so keep the short hint only when folded.
+    if hint and (not lines or d.detailID~=q.id) then
+      local text=lines and not wait and lines[1] or d.hint
+      rows[#rows+1]={style="note",text=text,tip={q.title,hint},previewHint=true}
     end
     if ready-(q.me.ready and 1 or 0)<#peers then
       action(rows,L["Teammates +1"],"credit",nil,{L["Advances simulated players only."]})

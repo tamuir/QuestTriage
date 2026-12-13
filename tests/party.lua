@@ -445,6 +445,12 @@ for size=2,5 do
   qt.RefreshPartyRows()
   assert(qt.lastSpecs[4].right=="2/5" and qt.lastSpecs[5].right=="1/5")
   if size>=3 then assert(qt.lastSpecs[6].right=="3/5") end
+  local details=qt.lastSpecs[4+size]
+  local hint=qt.lastSpecs[5+size]
+  assert(hint.previewHint and hint.text:find("Arwyn") and not hint.text:find("Remaining"))
+  qt.PartyClick(details.data)
+  for _,row in ipairs(qt.lastSpecs) do assert(not row.previewHint,"details already show the shared objective") end
+  qt.PartyClick(qt.lastSpecs[4+size].data)
   qt.PartyClick(qt.lastSpecs[2].data)
   assert(qt.lastSpecs.partyCount==1)
   assert(qt.partyDemo.hint:find("Arwyn") and qt.partyDemo.hint:find(size==2 and "Pelts" or "Tusks"))

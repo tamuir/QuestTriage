@@ -548,7 +548,7 @@ function QT.PartyAdvice(id,me,members,quest)
   elseif near>0 and not me.ready then
     if #pending>0 then
       local lines=QT.PartyNeeds(quest,me,members,true)
-      if lines then return L["Remaining · %s"]:format(lines[1]) end
+      if lines then return L["Remaining · %s"]:format(lines[1]),false,lines end
     end
     return L["Working together · %d nearby"]:format(near)
   end
