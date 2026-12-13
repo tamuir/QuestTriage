@@ -3,6 +3,7 @@ local _, QT = ...
 local L = QT.L
 local peers, lastSent, lastHello = {}, -10, -5
 local replies, retryHello = {}, false
+local withdrawn, retrySync = {}, false
 local skipped, lastRequest, lastResponse, leavePending, lastRepair
 local heard, dirty, roster = {}, true, {}
 local nextPinCheck=0
@@ -28,7 +29,7 @@ local function refresh()
 end
 function QT.ResetPartyPlan()
   peers, heard, lastSent, skipped = {}, {}, -10, nil
-  lastRepair=nil
+  lastRepair,retrySync=nil,false
   QT.ResetPartyView()
   checkMeetingPin(true)
   QT.catchTarget,QT.catchUp=nil,nil
@@ -63,7 +64,11 @@ function QT.SetPartySharing(on)
   QT.ResetPartyPlan()
   if on then
     lastRequest=nil
-    QT.ResyncParty()
+    if IsInGroup() and not IsInRaid() and restricted() then
+      retrySync=true
+    else
+      QT.ResyncParty()
+    end
   end
   refresh()
 end
@@ -105,7 +110,9 @@ function QT.PartyRosterChanged()
   for key in pairs(peers) do if not members[key] then peers[key]=nil end end
   for key in pairs(heard) do if not members[key] then heard[key]=nil end end
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
+  for key in pairs(withdrawn) do if not members[key] then withdrawn[key]=nil end end
   if not next(members) then
+    retrySync=false
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
     reportedFocus,reportedAt,withdrawPending=nil,nil,nil
     QT.ResetPartyView()
@@ -124,6 +131,7 @@ end
 function QT.RetryPartyHello()
   checkMeetingPin(false)
   if retryHello then QT.AnnounceParty() end
+  if retrySync and sharing() then QT.ResyncParty() end
   if leavePending and not restricted() and IsInGroup() and not IsInRaid() then
     C_ChatInfo.SendAddonMessage("QTLevel1","X","PARTY")
     leavePending=nil
@@ -143,16 +151,18 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       or prefix~="QTLevel1" or channel~="PARTY" or type(sender)~="string" or type(msg)~="string" or #msg>250 then return end
   if not IsInGroup() or IsInRaid() then return end
   local greeting=msg=="H" or msg=="A"
-  -- Withdrawal messages only discard data and never send a response.
-  if msg~="X" and msg~="Q:0:-1" and restricted() then
-    if greeting then retryHello=true end
-    return
-  end
   if not greeting and not QuestTriageCharDB.sharePlan then return end
   for i=1,4 do
     local unit="party"..i
     local key=member(unit)
     if key and (key==sender or key==sender.."-"..GetNormalizedRealmName()) then
+      -- Discard withdrawals immediately, even during combat. For missed
+      -- handshakes request fresh confirmation once sending is allowed.
+      if msg~="X" and msg~="Q:0:-1" and restricted() then
+        if greeting then retryHello=true end
+        if msg=="?" or msg=="Y" then retrySync=true end
+        return
+      end
       if greeting then
         local db=QuestTriageCharDB
         if db.partyAsked and not db.sharePlan then return end
@@ -169,11 +179,15 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         return
       end
       if msg=="X" then
-        peers[key],heard[key]=nil,nil
+        peers[key],heard[key],withdrawn[key]=nil,nil,true
         checkDirections()
         refresh()
         return
       end
+      -- Data already in flight cannot undo an explicit opt-out. Only a
+      -- new sharing handshake or a change of membership ends the block.
+      if msg=="Y" or msg=="?" then withdrawn[key]=nil end
+      if withdrawn[key] then return end
       if msg=="Y" then
         if not heard[key] then
           heard[key]=true
@@ -250,7 +264,7 @@ end
 function QT.ResyncParty()
   if not sharing() or (lastRequest and GetTime()-lastRequest<5) then return end
   coverIncomplete()
-  lastRequest,lastSent=GetTime(),-10
+  lastRequest,lastSent,retrySync=GetTime(),-10,false
   QT.ResetPartySync()
   C_ChatInfo.SendAddonMessage("QTLevel1","?","PARTY")
 end

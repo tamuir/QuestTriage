@@ -811,6 +811,50 @@ do
   b.qt.SetPartySharing(false); g:flush()
   assert(not a.qt.PartyRows({},nil))
 end
+-- A withdrawal can overtake a snapshot and the associated route. Neither
+-- should recreate a participant or restart broadcasts to an empty party.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster()
+  a:answer(true); b:answer(true); g:flush()
+  a.qt.lastQuests={{questID=202}}
+  b.qt.lastQuests={{questID=101,objectives={{need=8,have=5}}}}
+  b.qt.PartyTick()
+  b:report(101,3)
+  b.qt.SetPartySharing(false)
+  local exit=table.remove(g.queue)
+  assert(exit.msg=="X" and #g.queue>=2)
+  table.insert(g.queue,1,exit)
+  g:flush()
+  local member=a.qt.PartyMembers()[1]
+  assert(not member.active and not a.qt.HasPartyPeer(),"late reports revived a withdrawn player")
+  local sent=g.sent
+  a.qt.PartyTick()
+  assert(g.sent==sent and a:report(101,0).icon=="turnin" and g.sent==sent)
+
+  -- Opting back in during chat lockdown waits for the channel to reopen.
+  b.locked=true
+  b.qt.SetPartySharing(true)
+  b.qt.PartyTick()
+  assert(g.sent==sent)
+  b.locked=false
+  b.qt.PartyTick(); g:flush()
+  b.qt.PartyTick(); g:flush()
+  assert(a.qt.HasPartyPeer() and a.qt.PartyMembers()[1].log[101].left==3)
+  assert(a:report(101,0).key=="wait:101")
+
+  -- The receiver may instead be in combat when the partner rejoins.
+  a.combat=true
+  b.qt.SetPartySharing(false); g:flush()
+  b.qt.SetPartySharing(true); g:flush()
+  assert(not a.qt.HasPartyPeer())
+  a.combat=false
+  g.now=g.now+6
+  a.qt.PartyTick(); g:flush()
+  b.qt.PartyTick(); g:flush()
+  assert(a.qt.PartyMembers()[1].log[101].left==3)
+end
 -- Coordinated hearthstones require explicit opt-in and recent positive confirmations.
 do
   local g=party(3)
