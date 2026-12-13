@@ -1865,6 +1865,7 @@ frame:SetScript("OnEvent", function(self, event, arg1, arg2, arg3, arg4)
     setFaded(false)
     requestRender()
   elseif event == "QUEST_ACCEPTED" then
+    if QuestTriageCharDB.sharePlan then QT.NotePartyPickup(arg1) end
     history[arg1] = { accepted = time(), acceptedLevel = UnitLevel("player") }
     QuestTriageCharDB.hidden[arg1] = nil -- skipped as a pickup but taken after all (shared by a friend): show it
     requestRender()

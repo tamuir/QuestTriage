@@ -3,7 +3,9 @@ local _,QT=...
 local L=QT.L
 local folded,selected,page,compactFolded,returnPage
 local details={}
+local recentPickup
 function QT.ResetPartyView()
+  recentPickup=nil
   folded,selected,page,compactFolded,returnPage=nil,nil,nil,nil,nil
   details={}
 end
@@ -103,9 +105,12 @@ local function memberRow(name,p,extra,status,member,id,level)
 end
 
 local function canShare(id)
-  return not InCombatLockdown() and not QuestTriageCharDB.hidden[id]
-      and QuestUtil and QuestUtil.ShareQuest and C_QuestLog.GetLogIndexForQuestID
-      and C_QuestLog.GetLogIndexForQuestID(id) and C_QuestLog.IsPushableQuest and C_QuestLog.IsPushableQuest(id)
+  if InCombatLockdown() or QuestTriageCharDB.hidden[id] or not (QuestUtil and QuestUtil.ShareQuest
+      and C_QuestLog.GetLogIndexForQuestID and C_QuestLog.IsPushableQuest) then return false end
+  local index=C_QuestLog.GetLogIndexForQuestID(id)
+  if issecretvalue(index) or not index then return false end
+  local allowed=C_QuestLog.IsPushableQuest(id)
+  return not issecretvalue(allowed) and allowed
 end
 
 local function missingNotice(count)
@@ -115,6 +120,36 @@ end
 
 local function action(rows,text,op,data,tip)
   rows[#rows+1]={style="party",text=text,kind="party",data={op=op,value=data},tip=tip}
+end
+
+-- After a pickup, offer a single manual share before the group moves on.
+-- The observed absence is a hint. Only the client can authorize the share.
+function QT.NotePartyPickup(id)
+  if issecretvalue(id) or not id or not QT.HasPartyPeer() or QT.partyDemo or QT.PartyMode()=="independent" then return end
+  recentPickup={id=id,expires=GetTime()+45}
+end
+
+local function pickupReminder(quests,members)
+  if not recentPickup then return end
+  if GetTime()>=recentPickup.expires then recentPickup=nil; return end
+  if QT.PartyMode()=="independent" or not members then return end
+  local id=recentPickup.id
+  for _,q in ipairs(quests or {}) do
+    if q.questID==id and not q.isComplete and not q.isFailed and not q.deferred and canShare(id) then
+      local missing=0
+      for _,m in ipairs(members) do
+        if m.near and m.log and not m.log[id] and not peerNote(m,id,q.level) then missing=missing+1 end
+      end
+      if missing>0 then return q,missing end
+      return
+    end
+  end
+end
+
+local function offerShare(rows,q,count)
+  action(rows,L["Share · %s"]:format(q.title),"share",q.questID,
+    {q.title,missingNotice(count),L["Share with party"]})
+  rows[#rows].data.offer=recentPickup
 end
 
 -- Reuse the status line and show at most three objectives at a time.
@@ -581,24 +616,18 @@ function QT.PartyRows(quests,plan,heroID)
   local waiting=first and first.icon=="group" and first.key and first.key:match("^wait:")
   local focus=partyFocus(plan,heroID)
   local mode=QT.PartyMode()
+  local pickupToShare,missingNearby
   if not d then
-    -- Keep routine progress to a single line. Reopen for a new coordination issue.
-    local closed=folded
+    -- Both layouts start with one status and at most one action. Only the
+    -- player opens the roster, so progress updates cannot move the panel.
     local compact=QuestTriageDB.opts.compact
+    local closed=compact and compactFolded~=false or not compact and folded~=false
     local pin=meetingPin()
-    local tucked=compact and compactFolded~=false
-    local inspecting=mode=="together" and not tucked and selected
+    local inspecting=mode=="together" and not closed and selected
     local chosen=inspecting or (pin and pin.chosenID)
-    local meeting=not waiting and (tucked or not page) and QT.MeetingPoint(quests,members,chosen)
-    if compact then
-      closed=compactFolded~=false
-    elseif closed==nil then
-      local attention=meeting or waiting or QT.catchUp or active<#members or QuestTriageCharDB.shareHearth
-      for _,m in ipairs(members) do
-        if focus and m.log and not m.log[focus] then attention=true end
-        if m.leader and m.id and m.id~=0 and m.id~=focus then attention=true end
-      end
-      closed=not attention
+    local meeting=not waiting and (closed or not page) and QT.MeetingPoint(quests,members,chosen)
+    if not waiting and not meeting and not QT.partyPriority and (closed or not (page or selected)) then
+      pickupToShare,missingNearby=pickupReminder(quests,members)
     end
     action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
@@ -611,18 +640,12 @@ function QT.PartyRows(quests,plan,heroID)
     if QT.partyPriority and not (waiting and closed) then
       action(rows,L["Resume automatic route"],"resume",nil,priorityTip(QT.partyPriority))
     end
-    if closed and compact then
-      compactStatus(rows,quests,members,focus,waiting or QT.partyPriority,meeting,mode)
-      return rows
+    if pickupToShare then
+      focus=pickupToShare.questID
+      if closed then offerShare(rows,pickupToShare,missingNearby) end
     end
     if closed then
-      local id=(waiting and focus) or selected or focus
-      for _,q in ipairs(quests or {}) do
-        if id and q.questID==id then
-          readiness(rows[1],q,QT.PartyProgress(q),members)
-          break
-        end
-      end
+      compactStatus(rows,quests,members,focus,waiting or QT.partyPriority or pickupToShare,meeting,mode)
       return rows
     end
     if meeting and (chosen or not QT.partyPriority or meeting.id==QT.partyPriority.id) then
@@ -730,7 +753,9 @@ function QT.PartyRows(quests,plan,heroID)
   end
   if choice and not choice.pickup and id==choice.id then priorityAction(rows,choice) end
   if missing>0 and not d then
-    if canShare(id) then
+    if pickupToShare and id==pickupToShare.questID then
+      offerShare(rows,pickupToShare,missingNearby)
+    elseif canShare(id) then
       action(rows,L["Share with party"],"share",id,{missingNotice(missing)})
     else rows[#rows+1]={style="note",text=missingNotice(missing)} end
   end
@@ -853,9 +878,18 @@ function QT.PartyClick(data)
   elseif op=="reset" then selected=nil
   elseif op=="share" then
     -- The displayed action can outlive a report or a roster change.
+    if data.offer then
+      if data.offer==recentPickup and id==recentPickup.id and pickupReminder(QT.lastQuests,QT.PartyMembers()) then
+        recentPickup=nil
+        QuestUtil.ShareQuest(id)
+      end
+      QT.RefreshPartyRows()
+      return
+    end
     if canShare(id) then
       for _,m in ipairs(QT.PartyMembers() or {}) do
         if m.log and not m.log[id] then
+          if recentPickup and recentPickup.id==id then recentPickup=nil end
           QuestUtil.ShareQuest(id)
           return
         end

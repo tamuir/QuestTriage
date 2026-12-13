@@ -801,6 +801,76 @@ do
   assert(offers==1)
 end
 
+-- The acceptance event can offer one local, short-lived share while at
+-- a giver. Recheck everything on the actual click in both panel sizes.
+for _,compact in ipairs({true,false}) do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt,env=a.qt,a.env
+  local q={questID=412,title="Trail"}
+  local offers=0
+  env.time=function() return g.now end
+  env.QuestTriageDB.opts.compact=compact
+  env.QuestUtil={ShareQuest=function(id) assert(id==412); offers=offers+1 end}
+  env.C_QuestLog.GetLogIndexForQuestID=function(id) return id==412 and 1 end
+  env.C_QuestLog.IsPushableQuest=function() return true end
+  qt.RouteQuests[412]={min=10,all={410}}
+  qt.lastQuests={q}
+  qt.lastSpecs={{style="hero",text="Original",questID=333}}
+  local function send(log)
+    b.qt.lastQuests=log
+    b.qt.PartyLogChanged(); b.qt.PartyTick(); g:flush()
+  end
+  local function reminder()
+    local rows=qt.PartyRows(qt.lastQuests)
+    for _,r in ipairs(rows or {}) do
+      if r.data and r.data.offer then return r,rows end
+    end
+  end
+  b.level=9
+  send({})
+  a:event("QUEST_ACCEPTED",412)
+  assert(not reminder())
+  b.level=10
+  local row,rows=reminder()
+  assert(row and row.text=="Share · Trail" and #rows==2 and rows[1].folded)
+  assert(offers==0)
+  b.far=true; qt.PartyClick(row.data); assert(not reminder())
+  b.far=false
+  a.locked=true; qt.PartyClick(row.data); a.locked=false
+  a.combat=true; qt.PartyClick(row.data); a.combat=false
+  env.C_QuestLog.IsPushableQuest=function() return "SECRET" end
+  qt.PartyClick(row.data)
+  env.C_QuestLog.IsPushableQuest=function() return true end
+  g.now=g.now+4; send({{questID=410}})
+  assert(not reminder(),"prerequisite still in progress")
+  qt.PartyClick(row.data)
+  g.now=g.now+4; send({q})
+  qt.PartyClick(row.data)
+  assert(offers==0 and not reminder())
+  g.now=g.now+4; send({})
+  a:event("QUEST_ACCEPTED",412)
+  qt.PartyClick(row.data)
+  assert(offers==0,"old offer survived a new pickup")
+  local sent=g.sent
+  local current=reminder().data
+  env.QuestTriageFrame:Show()
+  qt.Render=function() error("share restarted planning") end
+  qt.RefreshPartyRows()
+  for _,w in ipairs(env.buttons) do
+    if w:IsShown() and w.kind=="party" and w.data.offer then w:OnClick("LeftButton"); break end
+  end
+  assert(offers==1 and not reminder() and g.sent==sent)
+  qt.PartyClick(current)
+  assert(offers==1,"double click repeated a share")
+  qt.NotePartyPickup(412)
+  local expiring=reminder().data
+  g.now=g.now+45
+  qt.PartyClick(expiring)
+  assert(offers==1 and not reminder())
+end
+
 -- Explain local pickup blockers without asking a teammate for quest text
 -- or treating a missing log entry as proof of eligibility.
 do
