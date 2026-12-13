@@ -53,13 +53,16 @@ local function demoGroup(d)
   local list={}
   for i=1,d.size-1 do
     local last=i==d.size-1
-    local ready=d.scene==3 or (d.scene==2 and ((not last and #d.goals==1) or d.resolved))
+    local ready=d.scene==3 or d.scene==6 or (d.scene==2 and ((not last and #d.goals==1) or d.resolved))
     local p=QT.PartyProgress(demoQuest(d,i,ready))
-    local online=d.scene~=6 or not last
+    local returning=d.scene==6 and last
+    local online=not returning or d.connection~=nil
+    local active=not returning or d.connection=="ready"
     local level
     if d.scene==12 then level=last and (d.practiceLevel and 15 or 14) or 16 end
-    list[i]={name=names[i],level=level,showLevel=d.scene==12,near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=online,
-      leader=d.scene==8 and last,log=online and ((d.scene==4 and last and not d.resolved) and {} or {[d.id]=p})}
+    list[i]={name=names[i],level=level,showLevel=d.scene==12,near=d.scene~=5 or not last or d.resolved~=nil,online=online,active=active,
+      syncing=returning and d.connection=="syncing",stale=returning and d.connection=="stale",
+      leader=d.scene==8 and last,log=active and ((d.scene==4 and last and not d.resolved) and {} or {[d.id]=p})}
   end
   return list
 end
@@ -793,6 +796,26 @@ local function breakPreview(rows,d)
   return demoNavigation(rows)
 end
 
+-- Step through either outcome without waiting on real timers or messages.
+local function connectionPreview(rows,d,member,label)
+  local status=unavailableStatus(member)
+  if status then rows[2].right=label end
+  rows[#rows+1]={style="note",text=connectionTip(status) or L["Back in sync"]}
+  local tip={L["Simulated party"],L["Practice only. Your real route stays unchanged."]}
+  if member.syncing then
+    action(rows,L["Receive progress"],"practiceConnection","ready",tip)
+    rows[#rows].half=1
+    action(rows,L["Simulate timeout"],"practiceConnection","stale",tip)
+    rows[#rows].half=2
+  elseif member.stale then
+    action(rows,L["Request update"],"practiceConnection","ready",tip)
+  elseif member.online then
+    action(rows,L["Reset preview"],"practiceConnection",nil,tip)
+  else
+    action(rows,L["Practice reconnect"],"practiceConnection","syncing",tip)
+  end
+end
+
 local function partyControls(rows,mode,waiting)
   if not waiting then
     action(rows,L["Party quests"],"overview",1)
@@ -893,7 +916,7 @@ function QT.PartyRows(quests,plan,heroID)
   if page and not d and not waiting then return overview(rows,quests or {},members) end
   local log,choices,byID=quests or {},{},{}
   if d then
-    log={demoQuest(d,0,d.scene==2 or d.scene==3)}
+    log={demoQuest(d,0,d.scene==2 or d.scene==3 or d.scene==6)}
   end
   local best
   for _,q in ipairs(log) do
@@ -964,7 +987,9 @@ function QT.PartyRows(quests,plan,heroID)
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
     -- In the help and sharing scenarios, the action already names the
     -- task. Keep the scenario on hover and show its outcome after practice.
-    if d.scene==13 then
+    if d.scene==6 then
+      connectionPreview(rows,d,members[#members],label)
+    elseif d.scene==13 then
       local hint,wait,_,name=QT.PartyAdvice(id,me,members,q)
       local trip=L["Take the boat"]
       local tip={L["Before leaving"],L["Practice only. Your real route stays unchanged."]}
@@ -1072,6 +1097,8 @@ function QT.PartyClick(data)
     if op=="fold" then
       local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
       QT.partyDemo[key]=not QT.partyDemo[key]
+    elseif op=="practiceConnection" and QT.partyDemo.scene==6 then
+      QT.partyDemo.connection=id
     elseif op=="practicePin" and QT.partyDemo.scene==5 then
       QT.partyDemo.practicePin=id
     elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
@@ -1097,7 +1124,7 @@ function QT.PartyClick(data)
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
       QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.leaving,QT.partyDemo.pickups=nil,nil,nil,nil
       QT.partyDemo.practiceChain,QT.partyDemo.practicePin,QT.partyDemo.practiceLevel=nil,nil,nil
-      QT.partyDemo.practicePause=nil
+      QT.partyDemo.practicePause,QT.partyDemo.connection=nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()

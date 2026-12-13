@@ -603,7 +603,32 @@ local function checkLayout(size,compact)
       end
       assert(found)
     end
-    if scene==6 then assert(rows[size+2].right=="Offline" and rows[size+2].unavailable) end
+    if scene==6 then
+      local function practice(label)
+        for _,w in ipairs(p.env.buttons) do
+          if w:IsShown() and w.kind=="party" and w.data.op=="practiceConnection" and w.text.label==label then
+            w:OnClick("LeftButton")
+            assert(p.qt.lastSpecs[1]==original and not original.partyHint and g.sent==0)
+            assert(not p.qt.PartyRecap() and not p.db.sharePlan and not p.qt.HasPartyPeer())
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing reconnect practice button "..label)
+      end
+      assert(rows[size+2].right=="Offline" and rows[size+2].unavailable)
+      assert(rows[2].right==(size-1).."/"..size.." synced")
+      local pending=practice("Practice reconnect")
+      assert(pending[size+2].right=="Syncing" and not pending[1].allReady)
+      local stale=practice("Simulate timeout")
+      assert(stale[size+2].right=="Stale" and stale[size+2].tone=="amber")
+      local fresh=practice("Request update")
+      assert(fresh[1].allReady and fresh[2].right==size.."/"..size.." ready")
+      assert(practice("Reset preview")[size+2].right=="Offline")
+      practice("Practice reconnect")
+      assert(practice("Receive progress")[size+3].text=="Back in sync")
+    elseif scene==7 then
+      assert(not p.qt.partyDemo.connection)
+    end
     if scene==10 then
       local function click(op)
         for _,button in ipairs(p.env.buttons) do
