@@ -616,7 +616,7 @@ function QT.PartyNeeds(q,me,members,nearbyOnly)
         if not group then
           local label=objectiveLabel(o)
           if not label then return false end
-          group={label=label,index=i}
+          group={label=label,index=i,firstLeft=left}
           groups[i]=group
         end
         if mine then group.mine=true end
@@ -653,16 +653,17 @@ function QT.PartyNeeds(q,me,members,nearbyOnly)
   for _,group in pairs(groups) do ordered[#ordered+1]=group end
   if #ordered==0 then return end
   table.sort(ordered,function(a,b) return #a>#b or (#a==#b and a.index<b.index) end)
+  local first=ordered[1]
   for i,group in ipairs(ordered) do
     ordered[i]=group.label.." · "..table.concat(group,", ")
   end
-  return ordered
+  return ordered,first
 end
 
 -- Shared by the real planner and the isolated preview. Only confirmed nearby
 -- participants can hold a hand-in. A missing report is never a ready vote.
 function QT.PartyAdvice(id,me,members,quest)
-  local pending,near,ready={},0,0
+  local pending,near,ready,helper={},0,0,nil
   if not id or not me then return end
   for _,m in ipairs(members) do
     local p=m.active and QT.PeerProgress(m,id)
@@ -672,15 +673,19 @@ function QT.PartyAdvice(id,me,members,quest)
         near=near+1
         if not p.ready then
           local name=m.name:match("^[^-]+")
+          helper=name
           pending[#pending+1]=p.need==0 and name or name.." ("..p.left..")"
         end
       end
     end
   end
   if me.ready and #pending>0 then
-    local lines=QT.PartyNeeds(quest,me,members,true)
+    local lines,first=QT.PartyNeeds(quest,me,members,true)
     if lines then
       local more=#lines>1 and " · "..L["+%d more"]:format(#lines-1) or ""
+      if #pending==1 then
+        return L["%s · %d left"]:format(first.label,first.firstLeft)..more,true,lines,helper
+      end
       return L["Remaining · %s"]:format(lines[1])..more,true,lines
     end
     return L["Remaining · %s"]:format(table.concat(pending,", ")),true
@@ -788,7 +793,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
   if skipped~=id then skipped=nil end
   if me and task and skipped~=id and QT.PartyMode()~="independent" then
     local members=QT.PartyMembers()
-    local hint,wait,needs=QT.PartyAdvice(id,me,members,quest)
+    local hint,wait,needs,helper=QT.PartyAdvice(id,me,members,quest)
     -- Match the displayed stop exactly. A different NPC, objective or travel
     -- step ends this check, even if the route contains more hand-ins later.
     if task.icon=="turnin" and not wait then
@@ -797,10 +802,10 @@ function QT.UpdatePartyPlan(plan,quests,travel)
         if step.icon~="turnin" or not QT.SameRouteStop(task.loc,step.loc) then break end
         local other,q=progressFor(quests,step.questID)
         if other and other.ready then
-          local note,help,lines=QT.PartyAdvice(step.questID,other,members,q)
+          local note,help,lines,name=QT.PartyAdvice(step.questID,other,members,q)
           if help then
             id,me,quest=step.questID,other,q
-            hint,wait,needs=note,help,lines
+            hint,wait,needs,helper=note,help,lines,name
             break
           end
           if not note then hint=nil end
@@ -811,7 +816,8 @@ function QT.UpdatePartyPlan(plan,quests,travel)
     end
     if wait and task.icon=="turnin" then
       local title=quest.title or (QT.RouteQuests[id] and QT.RouteQuests[id].title) or task.text
-      table.insert(plan.steps,1,{text=L["Help your party · %s"]:format(title),
+      local action=helper and L["Help %s · %s"]:format(helper,title) or L["Help your party · %s"]:format(title)
+      table.insert(plan.steps,1,{text=action,
         key="wait:"..id,work=0,icon="group",questID=id,reason=hint,partyNeeds=needs,skipID=task.questID})
       plan.partyHint=L["Then · %s"]:format(first.text)
     else

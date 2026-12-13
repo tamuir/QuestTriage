@@ -2300,6 +2300,7 @@ do
   g.now=g.now+4
   report(b,7,4)
   first=plan().steps[1]
+  assert(first.text=="Help Player3 · Hunt" and first.reason=="Young Thistle Boar · 1 left")
   assert(first.reason:find("Young Thistle Boar") and not first.reason:find("Player2") and not first.reason:find("more"))
   mine.objectives[1].need=8
   assert(not plan().steps[1].reason:find("Young"),"incompatible requirements inherited a local name")

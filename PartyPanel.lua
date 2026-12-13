@@ -322,8 +322,9 @@ local function liveRows(d,quests,plan)
     end
     rows[1].readyID,rows[1].allReady=q.id,ready==d.size
     rows[1].right=L["%d/%d ready"]:format(ready,d.size)
-    local hint,wait,lines=QT.PartyAdvice(q.id,q.me,peers,q.quest)
-    if hint then d.hint=wait and L["Help your party · %s"]:format(hint) or hint end
+    local hint,wait,lines,name=QT.PartyAdvice(q.id,q.me,peers,q.quest)
+    if name then d.hint=L["Help %s · %s"]:format(name,hint)
+    elseif hint then d.hint=wait and L["Help your party · %s"]:format(hint) or hint end
     if rows[1].folded then
       readiness(rows[1],q.quest,q.me,peers)
       return rows
