@@ -1712,4 +1712,102 @@ do
   qt.PartyClick(rows[2].data)
   assert(plan().steps[1].travel,"continue anyway did not skip the shared stop")
 end
+-- Exercise the whole channel under deterministic loss, duplication and
+-- reordering. Each simulated second runs the real sender and receiver.
+-- After the channel recovers every client must converge without a click.
+local function exerciseChannel(size,offset,loss,lag)
+  local g=party(size)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local sent,delayed,serial=g.sent,{},offset
+  local function transfer(t)
+    local packets=g.queue
+    g.queue={}
+    for _,m in ipairs(packets) do
+      serial=serial+1
+      if t>35 or serial%loss~=0 then
+        local due=t+(t<=35 and serial%lag or 0)
+        delayed[due]=delayed[due] or {}
+        table.insert(delayed[due],m)
+        if t<=35 and serial%5==0 then table.insert(delayed[due],m) end
+      end
+    end
+    local due=delayed[t] or {}
+    for i=#due,1,-1 do
+      local m=due[i]
+      m.to:event("CHAT_MSG_ADDON",m.prefix,m.msg,m.channel,m.sender)
+    end
+    delayed[t]=nil
+    assert(#g.queue<100,"response storm")
+  end
+  for t=1,85 do
+    g.now=g.now+1
+    for i,p in ipairs(g.members) do
+      p.combat=i==size and t>=6 and t<=19
+      p.locked=i==1 and t>=12 and t<=16
+      if t==22 and i==2 then
+        p:load()
+        p:event("PLAYER_ENTERING_WORLD",false,true)
+      end
+      if t==1 or t==22 or (t<=36 and t%4==0) then
+        local amount=t==36 and 10 or (i+t)%10
+        p.qt.lastQuests={}
+        for j=1,40 do
+          p.qt.lastQuests[j]={questID=100+j,title="Hunt",isComplete=amount==10,
+            objectives={{have=amount,need=10}}}
+        end
+        p.qt.PartyLogChanged()
+      end
+      p.qt.PartyTick()
+    end
+    transfer(t)
+    for _,p in ipairs(g.members) do
+      for _,m in ipairs(p.qt.PartyMembers() or {}) do
+        if m.log then
+          local progress=m.log[101].have
+          for j=1,40 do assert(m.log[100+j].have==progress,"mixed generations") end
+        end
+      end
+    end
+  end
+  assert(g.sent-sent<55*size,"excessive traffic after recovery")
+  for _,p in ipairs(g.members) do
+    local qt=p.qt
+    for _,m in ipairs(qt.PartyMembers()) do
+      assert(m.log and m.log[140].ready,"client failed to recover")
+    end
+    local plan={jobs={{id=101}},steps={{questID=101,icon="turnin",text="Hunt"}}}
+    qt.UpdatePartyPlan(plan,qt.lastQuests,qt.ReadTravel(at(0)))
+    local rows=qt.PartyRows(qt.lastQuests,plan)
+    assert(rows[1].allReady and plan.steps[1].icon=="turnin" and plan.partyHint=="Everyone is ready.")
+  end
+  g:flush()
+  g.raid=true; g:roster()
+  sent=g.sent
+  for _,p in ipairs(g.members) do
+    p.qt.PartyTick()
+    assert(not p.qt.HasPartyPeer() and not p.qt.PartyRows(p.qt.lastQuests))
+  end
+  assert(g.sent==sent,"party channel remained active in a raid")
+end
+
+for size=2,5 do exerciseChannel(size,0,7,4) end
+if ...=="--stress" then
+  local runs=0
+  for size=2,5 do
+    for offset=1,4 do
+      for loss=3,9,2 do
+        for lag=2,6,2 do
+          local ok,err=pcall(exerciseChannel,size,offset,loss,lag)
+          if not ok then
+            error(string.format("size=%d offset=%d loss=%d lag=%d: %s",size,offset,loss,lag,err))
+          end
+          runs=runs+1
+        end
+      end
+    end
+  end
+  print(runs.." party channel stress cases passed")
+end
 print("Party simulation passed (2-5 players)")
