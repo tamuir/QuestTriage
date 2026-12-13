@@ -292,6 +292,67 @@ for size=3,5 do
   assert(g.sent==sent)
 end
 
+-- Someone who explicitly stops sharing no longer belongs in the ready
+-- count. A missing log or a stale connection must never get that treatment.
+for size=3,5 do
+  local g=party(size)
+  local a,b,c=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt,env=a.qt,a.env
+  env.QuestTriageFrame:Show()
+  env.QuestTriageDB.opts.compact=size==3
+  qt.lastSpecs={{style="hero",text="Hand in",planned=true,questID=101}}
+  qt.lastQuests={{questID=101,title="Hunt",isComplete=true}}
+  for _,p in ipairs(a.others) do
+    p.qt.lastQuests={{questID=101,isComplete=p~=b}}
+    p.qt.PartyTick()
+  end
+  g:flush()
+  local function show()
+    qt.activePlan={jobs={{id=101}},steps={{questID=101,icon="turnin",text="Hand in Hunt"}}}
+    qt.UpdatePartyPlan(qt.activePlan,qt.lastQuests,qt.ReadTravel(at(0)))
+    qt.RefreshPartyRows()
+    return qt.lastSpecs[2]
+  end
+  assert(not show().allReady and qt.activePlan.steps[1].key=="wait:101")
+  assert(b.qt.PauseParty()); g:flush()
+  local before=g.sent
+  local h=show()
+  assert(h.allReady and h.right==(size-1).."/"..(size-1).." ready" and h.text=="Synced players ready")
+  assert(qt.activePlan.steps[1].icon=="turnin" and not qt.PartyRecap())
+  assert(table.concat(h.tip," "):find("Player2%-East · Not sharing"))
+  qt.PartyClick(h.data)
+  local found
+  for _,row in ipairs(qt.lastSpecs) do
+    assert(not row.data or row.data.op~="sync","asked a withdrawn member to resync")
+    if row.text=="Player2" then
+      found=true
+      assert(row.unavailable and row.right=="Not sharing" and not row.progress and not row.tone)
+    end
+    assert(row.text~="Everyone is ready.")
+  end
+  assert(found and show().allReady and not qt.PartyRecap())
+  local status={}
+  env.print=function(s) status[#status+1]=s end
+  env.SlashCmdList.QUESTTRIAGE("party status")
+  assert(table.concat(status," "):find("Player2%-East · Not sharing") and g.sent==before)
+  qt.PartyClick(qt.lastSpecs[2].data)
+  assert(b.qt.RejoinParty()); g:flush()
+  h=show()
+  assert(not h.allReady and h.text=="Player2 · Unknown","counted a rejoin before fresh progress")
+  b.qt.PartyTick(); g:flush()
+  assert(not show().allReady and qt.activePlan.steps[1].key=="wait:101")
+  b.qt.SetPartySharing(false); g:flush()
+  assert(show().allReady and not qt.PartyRecap())
+  g.now=g.now+51
+  h=show()
+  assert(not h.allReady and h.text=="Player3 · Stale" and h.tone=="amber")
+  qt.PartyClick(h.data)
+  assert(qt.lastSpecs[3].data.op=="sync","a stale participant should still be recoverable")
+end
+
 -- Exercise live controls through the same pooled buttons in both layouts.
 for _,compact in ipairs({false,true}) do
   local g=party(2)

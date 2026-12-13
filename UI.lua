@@ -1093,7 +1093,7 @@ local fade=pulse:CreateAnimation("Alpha")
 fade:SetFromAlpha(0.85)
 fade:SetToAlpha(0)
 fade:SetDuration(0.55)
-local lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo
+local lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo,lastGroup
 local function signal(ink)
   if not frame:IsShown() or InCombatLockdown() then return end
   pulse:Stop()
@@ -1106,13 +1106,15 @@ local function feedback(hero,header,demo)
   local progress=hero and hero.objectiveProgress
   local id=header and header.readyID
   local ready=header and header.allReady
-  if id and id==lastPartyQuest and demo==lastDemo and lastReady==false and ready then
+  -- A teammate leaving can change 2/3 to 2/2 without any quest progress.
+  local group=header and header.readyGroup
+  if id and id==lastPartyQuest and group==lastGroup and demo==lastDemo and lastReady==false and ready then
     signal(INK.mint)
     if not demo then QT.NotePartyReady(id) end
   elseif task and task==lastTask and progress and lastProgress and progress>lastProgress then
     signal(INK.gold)
   end
-  lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo=task,progress,id,ready,demo
+  lastTask,lastProgress,lastPartyQuest,lastReady,lastDemo,lastGroup=task,progress,id,ready,demo,group
 end
 
 -- Party-only controls should never run the route search or read the quest log again.

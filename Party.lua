@@ -381,7 +381,7 @@ function QT.PartyMembers(remember)
     local peer=peers[key]
     local online,near,log,id,inn,route,level=presence(unit,peer,now)
     local leader=UnitIsGroupLeader(unit)
-    local m={name=key or unit,online=online,participating=heard[key],leader=not issecretvalue(leader) and leader,near=near}
+    local m={name=key or unit,online=online,participating=heard[key],withdrawn=withdrawn[key],leader=not issecretvalue(leader) and leader,near=near}
     if remember and peer then
       local view=peer.display or {}
       view.online,view.near,view.log,view.id,view.inn=online,near,log~=nil,id,inn

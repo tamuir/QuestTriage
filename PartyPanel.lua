@@ -83,6 +83,12 @@ local function peerNote(m,id,level,p)
   end
 end
 
+local function unavailableStatus(m)
+  if m.withdrawn then return L["Not sharing"] end
+  if not m.online then return L["Offline"] end
+  if m.stale then return L["Stale"] end
+end
+
 local function memberRow(name,p,extra,status,member,id,level)
   local detail={name}
   local note=member and peerNote(member,id,level,p)
@@ -92,6 +98,7 @@ local function memberRow(name,p,extra,status,member,id,level)
     if (note and p) or member.showLevel then extra=(extra or "").." · "..label end
   end
   if note then detail[#detail+1]=note end
+  if member and member.withdrawn then detail[#detail+1]=L["Excluded from ready counts until sharing resumes."] end
   local right=status or L["Unknown"]
   local progress
   if p then
@@ -106,7 +113,7 @@ local function memberRow(name,p,extra,status,member,id,level)
   if note or status==L["Not listed"] or status==L["Stale"] then tone="amber"
   elseif p and p.ready then tone="mint" end
   return {style="crew",text=name:match("^[^-]+")..(extra or ""),right=right,progress=progress,tip=detail,
-    tone=tone,unavailable=status==L["Offline"] or status==L["Stale"]}
+    tone=tone,unavailable=status==L["Not sharing"] or status==L["Offline"] or status==L["Stale"]}
 end
 
 local function canShare(id)
@@ -253,15 +260,26 @@ local function hearthRows(rows,members,inn,wait,name)
 end
 
 local function summary(members)
-  local active=0
-  for _,m in ipairs(members) do if m.active then active=active+1 end end
-  return L["%d/%d synced"]:format(active+1,#members+1),active
+  -- Only an explicit withdrawal removes a player from the count. Keep
+  -- unknown, stale and offline players in it until we hear otherwise.
+  local active,names=0,{}
+  for _,m in ipairs(members) do
+    if not m.withdrawn then names[#names+1]=m.name end
+    if m.active then active=active+1 end
+  end
+  table.sort(names)
+  local total=#names+1
+  return L["%d/%d synced"]:format(active+1,total),active,total,table.concat(names," ")
 end
 
--- A collapsed header shows readiness only if every member has a current
+local function readyLabel(total,members)
+  return total<#members+1 and L["Synced players ready"] or L["Everyone is ready."]
+end
+
+-- A collapsed header shows readiness only if every participant has a current
 -- report for this quest. Otherwise keep the sync count and explain the gaps.
 local function readiness(header,quest,me,members,compact)
-  local id,title=quest.questID,quest.title
+  local id,title,total=quest.questID,quest.title,header.partySize or #members+1
   local tip=header.tip
   local complete,ready=true,me.ready and 1 or 0
   local issue,missing
@@ -278,25 +296,25 @@ local function readiness(header,quest,me,members,compact)
   add(L["You"],me)
   for _,m in ipairs(members) do
     local p=m.active and QT.PeerProgress(m,id)
-    local status=not m.online and L["Offline"] or m.stale and L["Stale"] or m.log and L["Not listed"] or L["Unknown"]
-    if not p then
+    local status=unavailableStatus(m) or m.log and L["Not listed"] or L["Unknown"]
+    if not p and not m.withdrawn then
       complete=false
       if not issue or (m.log and not missing) then
         issue=m.name:match("^[^-]+").." · "..status
         missing=m.log~=nil
       end
-    elseif p.ready then ready=ready+1 end
+    elseif p and p.ready then ready=ready+1 end
     add(m.name,p,status)
     local note=peerNote(m,id,quest.level,p)
     if note then tip[#tip]=tip[#tip].." · "..note end
   end
   if complete then
-    header.readyID,header.allReady=id,ready==#members+1
-    header.right=L["%d/%d ready"]:format(ready,#members+1)
+    header.readyID,header.allReady=id,ready==total
+    header.right=L["%d/%d ready"]:format(ready,total)
     if header.allReady and header.folded and not QT.partyDemo then
       local name=QT.PartyMode()~="independent" and quest.loc and quest.loc.name
       tip[#tip+1]=header.text
-      header.text=name and L["Hand in together · %s"]:format(name) or L["Everyone is ready."]
+      header.text=name and L["Hand in together · %s"]:format(name) or readyLabel(total,members)
       header.tone="mint"
     end
   elseif compact and issue then
@@ -304,7 +322,7 @@ local function readiness(header,quest,me,members,compact)
     if missing then tip[#tip+1]=L["Missing quest"] end
     header.text,header.tone=issue,"amber"
   end
-  if ready<#members+1 then
+  if ready<total then
     local lines=QT.PartyNeeds(quest,me,members)
     if lines then
       tip[#tip+1]=L["Remaining by objective"]
@@ -756,7 +774,7 @@ function QT.PartyRows(quests,plan,heroID)
   end
   local members=d and demoGroup(d) or QT.PartyMembers(true)
   if not members or #members==0 then return end
-  local label,active=summary(members)
+  local label,active,total,group=summary(members)
   if not d and active==0 and not QT.HasPartyPeer() then return end
   local rows={}
   if d then
@@ -791,6 +809,7 @@ function QT.PartyRows(quests,plan,heroID)
     action(rows,modes[mode],"fold",not closed,
       {L["Click to show or hide party details."],L["Hover a player for objective counts."]})
     rows[1].style,rows[1].right,rows[1].folded="header",label,closed
+    rows[1].partySize,rows[1].readyGroup=total,group
     if waiting then
       action(rows,L["Continue anyway"],"skip",first.skipID or focus)
       rows[#rows].data.helpID=first.questID
@@ -874,10 +893,8 @@ function QT.PartyRows(quests,plan,heroID)
   for _,m in ipairs(members) do
     local p=q and m.online and m.active and not m.stale and QT.PeerProgress(m,id)
     local extra=m.leader and " · "..L["Leader"] or ""
-    local status
-    if not m.online then status=L["Offline"]
-    elseif m.stale then status=L["Stale"]
-    elseif m.active then
+    local status=unavailableStatus(m)
+    if not status and m.active then
       if m.near==false then extra=extra.." · "..L["Far"] end
       if p then
         if p.ready then ready=ready+1 else needed=needed+1 end
@@ -886,8 +903,8 @@ function QT.PartyRows(quests,plan,heroID)
     end
     rows[#rows+1]=memberRow(m.name,p,extra,status,m,id,q and q.level)
   end
-  if q and ready+needed==#members+1 then
-    rows[1].readyID,rows[1].allReady=id,ready==#members+1
+  if q and ready+needed==total then
+    rows[1].readyID,rows[1].allReady=id,ready==total
   end
   if d then
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
@@ -919,7 +936,7 @@ function QT.PartyRows(quests,plan,heroID)
       rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
     end
     if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
-  elseif ready==#members+1 then rows[#rows+1]={style="zone",text=L["Everyone is ready."]}
+  elseif ready==total then rows[#rows+1]={style="zone",text=readyLabel(total,members)}
   elseif needed>0 and not needsRow(rows,q,me,members,needed) then
     rows[#rows+1]={style="zone",text=L["Still working · %d"]:format(needed)}
   end
@@ -980,7 +997,7 @@ function QT.PartyRows(quests,plan,heroID)
       hearthRows(rows,members,QT.HearthState())
     end
     partyControls(rows,mode,waiting)
-    if active<#members then action(rows,L["Request update"],"sync") end
+    if active+1<total then action(rows,L["Request update"],"sync") end
     if selected then action(rows,L["Back to current quest"],"reset") end
   end
   return rows
@@ -1124,9 +1141,9 @@ function QT.PartyCommand(msg)
     local recap=QT.PartyRecap()
     if recap then print(recap) end
     local members=QT.PartyMembers()
-    print("Quest Triage · "..(members and summary(members) or L["No active sync"]).." · "..modes[QT.PartyMode()])
+    print("Quest Triage · "..(members and QT.HasPartyPeer() and summary(members) or L["No active sync"]).." · "..modes[QT.PartyMode()])
     for _,m in ipairs(members or {}) do
-      print(m.name.." · "..(not m.online and L["Offline"] or m.stale and L["Stale"] or m.active and L["Synced"] or L["Unknown"]))
+      print(m.name.." · "..(unavailableStatus(m) or m.active and L["Synced"] or L["Unknown"]))
     end
     return
   end
