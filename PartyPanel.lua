@@ -54,8 +54,34 @@ local function demoGroup(d)
   return list
 end
 
-local function memberRow(name,p,extra,status)
+-- Only describe a prerequisite we can actually see in the shared log.
+-- An absent quest alone says nothing about the player's completion history.
+local function peerNote(m,id,level,p)
+  local q=id and QT.RouteQuests[id]
+  level=level or (q and q.level)
+  if QT.PartyAboveRange(m.level,level,p) then
+    return L["Quest level %d is above the usual range for level %d."]:format(level,m.level)
+  end
+  if p or not m.log or not q then return end
+  if q.min and m.level and m.level<q.min then return L["Requires level %d"]:format(q.min) end
+  for _,req in ipairs(q.all or {}) do
+    if m.log[req] then
+      local title=QT.RouteQuests[req] and QT.RouteQuests[req].title
+      if not title or title==q.title then title="#"..req end
+      return L["Still on %s"]:format(title)
+    end
+  end
+end
+
+local function memberRow(name,p,extra,status,member,id,level)
   local detail={name}
+  local note=member and peerNote(member,id,level,p)
+  if member and member.level then
+    local label=L["Level %d"]:format(member.level)
+    detail[1]=name.." · "..label
+    if note and p then extra=(extra or "").." · "..label end
+  end
+  if note then detail[#detail+1]=note end
   local right=status or L["Unknown"]
   local progress
   if p then
@@ -67,7 +93,7 @@ local function memberRow(name,p,extra,status)
     for i,v in ipairs(p.counts) do detail[#detail+1]=L["Objective %d · %s"]:format(i,v) end
   end
   local tone
-  if status==L["Not listed"] or status==L["Stale"] then tone="amber"
+  if note or status==L["Not listed"] or status==L["Stale"] then tone="amber"
   elseif p and p.ready then tone="mint" end
   return {style="crew",text=name:match("^[^-]+")..(extra or ""),right=right,progress=progress,tip=detail,
     tone=tone,unavailable=status==L["Offline"] or status==L["Stale"]}
@@ -207,6 +233,8 @@ local function readiness(header,quest,me,members,compact)
       end
     elseif p.ready then ready=ready+1 end
     add(m.name,p,status)
+    local note=peerNote(m,id,quest.level,p)
+    if note then tip[#tip]=tip[#tip].." · "..note end
   end
   if complete then
     header.readyID,header.allReady=id,ready==#members+1
@@ -384,7 +412,7 @@ local function overview(rows,log,members)
   for _,q in ipairs(log) do
     if q.questID then
       local entry=add(q.questID,q.title)
-      entry.mine=true
+      entry.mine,entry.level=true,q.level
       record(entry,L["You"],QT.PartyProgress(q))
     end
   end
@@ -426,7 +454,9 @@ local function overview(rows,log,members)
       q.tip[#q.tip+1]=hint or L["Not in your visible log"]
     end
     for _,m in ipairs(members) do
-      if q.mine and m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
+      local p=QT.PeerProgress(m,q.id)
+      local note=peerNote(m,q.id,q.level or (choice and choice.level),p)
+      if note or (q.mine and m.log and not p) then q.tip[#q.tip+1]=m.name.." · "..(note or L["Not listed"]) end
       if m.id==q.id then q.tip[#q.tip+1]=L["Current route · %s"]:format(m.name) end
     end
     if choice and not QT.partyPriority then q.tip[#q.tip+1]=L["Click to review this route."] end
@@ -618,7 +648,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
     for _,m in ipairs(members) do
       local p=m.log and m.log[pickup.id]
-      if p then rows[#rows+1]=memberRow(m.name,p) end
+      if p then rows[#rows+1]=memberRow(m.name,p,nil,nil,m,pickup.id,pickup.level) end
     end
     if choice then
       priorityAction(rows,choice)
@@ -663,7 +693,7 @@ function QT.PartyRows(quests,plan,heroID)
       elseif m.log and q then status=L["Not listed"]; missing=missing+1
       else status=L["Synced"] end
     end
-    rows[#rows+1]=memberRow(m.name,p,extra,status)
+    rows[#rows+1]=memberRow(m.name,p,extra,status,m,id,q and q.level)
   end
   if q and ready+needed==#members+1 then
     rows[1].readyID,rows[1].allReady=id,ready==#members+1

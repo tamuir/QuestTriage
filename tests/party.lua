@@ -1254,6 +1254,19 @@ for size=2,5 do
   local function bonus(trip) return trip.score*trip.groupSeconds/trip.xp-1 end
   assert(math.abs(bonus(ridge)-0.75*(size-2)/(size-1))<0.00001)
   assert(ridge.xp==100 and ridge.groupXP==size*100 and ridge.groupSeconds==ridge.seconds)
+  local tip=table.concat(qt.PowerAction(ridge,me).tip," ")
+  assert(tip:find("Mixed levels") and tip:find("100 XP for you") and not tip:find("Group XP assumes"))
+  assert(tip:find((size-2).."/"..(size-1).." nearby teammates",1,true))
+  local collapsed=qt.PartyRows(both,ridge)
+  assert(table.concat(collapsed[1].tip," "):find("above the usual range for level 14"))
+  qt.PartyClick({op="fold",value=false})
+  local row=qt.PartyRows(both,ridge)[4]
+  assert(row.tone=="amber" and row.text:find("Level 14") and row.right=="2/5")
+  assert(table.concat(row.tip," "):find("Quest level 17"))
+  qt.PartyClick({op="overview",value=1})
+  local overview=qt.PartyRows(both,ridge)
+  assert(table.concat(overview[4].tip," "):find("above the usual range"))
+  qt.PartyClick({op="overview"})
   b.level="SECRET"
   assert(plan(both).jobs[1].id==101,"unavailable level treated as a blocker")
   b.level=15
@@ -1263,9 +1276,22 @@ for size=2,5 do
   g.now=g.now+4
   report(b,{{questID=101,isComplete=true},south})
   assert(plan(both).jobs[1].id==101,"ready teammate was penalized for level")
+  assert(qt.PartyRows(both,ridge)[4].tone=="mint")
   g.now=g.now+4
   report(b,{{questID=100},south})
   assert(plan(both).jobs[1].id==102,"prioritize work shared by more teammates")
+  qt.RouteQuests[101]={title="Ridge",level=17,min=15,all={100}}
+  qt.RouteQuests[100]={title="Trail"}
+  local function detail() return table.concat(qt.PartyRows(both,ridge)[4].tip," ") end
+  assert(detail():find("Requires level 15"))
+  b.level=15
+  assert(detail():find("Still on Trail"))
+  qt.RouteQuests[100].title="Ridge"
+  assert(detail():find("Still on #100"))
+  qt.RouteQuests[101].all=nil
+  qt.RouteQuests[101].any={100,103}
+  assert(not detail():find("Still on"),"guessed the branch of a prerequisite")
+  qt.RouteQuests[101],qt.RouteQuests[100],b.level=nil,nil,14
   b.far=true
   assert(plan(both).jobs[1].id==101,"distant player's missing quest reduced the bonus")
   b.far=false

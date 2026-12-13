@@ -261,7 +261,7 @@ end
 -- Only offer a manual party route for trips that the ordinary search
 -- could actually reach. Keep labels and estimates, never the travel graph.
 local function recordPartyChoice(travel,job,trip)
-  local option={id=job.id,title=job.title,pickup=job.steps[1].icon=="pickup",
+  local option={id=job.id,title=job.title,level=job.level,pickup=job.steps[1].icon=="pickup",
     seconds=trip.seconds,xp=job.xp}
   if travel.partySteps then travel.partySteps[job.id]=option end
   if job.partyListed then
@@ -819,7 +819,7 @@ end
 
 -- One estimate per candidate, outside the repeated trip search. Nearby peers
 -- share the travel leg. Use local reward as a proxy, since XP varies by level.
-local function groupWork(job,held,peers)
+local function groupWork(job,held,peers,playerLevel)
   local count,slowest,nearby,fit=0,0,0,0
   local level=held and held.level or job.level
   local objectives=held and held.objectives
@@ -831,6 +831,7 @@ local function groupWork(job,held,peers)
     if p or (m.near and m.log) then nearby=nearby+1 end
     if p then
       count=count+1
+      if m.level and m.level~=playerLevel then job.mixedLevels=true end
       if not QT.PartyAboveRange(m.level,level,p) then fit=fit+1 end
       if held and p.need and p.need>0 and not p.ready then
         slowest=math.max(slowest,p.left/p.need)
@@ -984,7 +985,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
       local choice=QT.partyPriority
       if hasMissingChain(peers,held) then travel.partySteps={level=player.level,race=race,faction=faction} end
       for _,job in ipairs(jobs) do
-        groupWork(job,held[job.id],peers)
+        groupWork(job,held[job.id],peers,player.level)
         if db.hidden[job.id] or db.deferred[job.id] then job.partyListed=nil end
         -- Revalidate on each refresh. A quest removed from our log must
         -- never turn into an instruction to pick it up again.
@@ -1065,12 +1066,26 @@ function QT.PowerAction(plan, player)
   local lo, hi = QT.LevelBand(player.level)
   local tip = { L["Levels %d–%d · estimated trip: %d min"]:format(lo, hi, math.ceil(plan.seconds / 60)) }
   if plan.groupXP then
-    table.insert(tip,L["Nearby group estimate · %s XP in ~%d min"]:format(QT.Commas(plan.groupXP),math.ceil(plan.groupSeconds/60)))
+    local mixed
+    for _,job in ipairs(plan.jobs) do
+      if job.mixedLevels then mixed=true; break end
+    end
+    local minutes=math.ceil(plan.groupSeconds/60)
+    if mixed then
+      tip[#tip+1]=L["Mixed levels · ~%d min together · %s XP for you"]:format(minutes,QT.Commas(plan.xp))
+    else
+      tip[#tip+1]=L["Nearby group estimate · %s XP in ~%d min"]:format(QT.Commas(plan.groupXP),minutes)
+    end
+    for _,job in ipairs(plan.jobs) do
+      if job.partyFit and (mixed or job.partyFit<job.partyNearby) then
+        tip[#tip+1]=L["%s · %d/%d nearby teammates count toward priority"]:format(job.title,job.partyFit,job.partyNearby)
+      end
+    end
     local extra=floor(plan.groupSeconds-plan.seconds+0.5)
     if extra>0 then
       table.insert(tip,L["Includes ~%d sec for teammates' remaining work."]:format(extra))
     end
-    table.insert(tip,L["Group XP assumes everyone earns your reward."])
+    if not mixed then table.insert(tip,L["Group XP assumes everyone earns your reward."]) end
   end
   if plan.gap then
     table.insert(tip,L["%s XP needed · %s XP on this trip"]:format(QT.Commas(plan.gap),QT.Commas(plan.xp)))

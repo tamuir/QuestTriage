@@ -427,6 +427,10 @@ L["%d/%d ready"] = "%d/%d bereit"
 
 L["Nearby group estimate · %s XP in ~%d min"] = "Gruppe in der Nähe · ca. %s EP in ~%d Min."
 L["Includes ~%d sec for teammates' remaining work."] = "Davon ca. %d Sek. für offene Ziele deiner Mitspieler."
+L["Mixed levels · ~%d min together · %s XP for you"] = "Verschiedene Stufen · gemeinsam ~%d Min. · %s EP für dich"
+L["%s · %d/%d nearby teammates count toward priority"] = "%s · %d/%d Mitspieler in der Nähe zählen für die Priorität"
+L["Quest level %d is above the usual range for level %d."] = "Queststufe %d liegt über dem üblichen Bereich für Stufe %d."
+L["Still on %s"] = "Noch bei %s"
 L["Group XP assumes everyone earns your reward."] = "Die Gruppen-EP setzen für alle deine Belohnung voraus."
 
 L["Your party is ready · %d left for you"] = "Deine Gruppe ist bereit · dir fehlen noch %d"
