@@ -125,6 +125,41 @@ local function member(unit)
   return name .. "-" .. ((realm and realm ~= "") and realm or GetNormalizedRealmName())
 end
 
+-- A fast reconnect can happen inside every report's freshness window.
+-- Keep the sequence boundary (including unfinished pages), never the old
+-- objectives or travel confirmations. An unreadable flag is not a logout.
+local function connected(unit,peer)
+  if not UnitIsConnected then return true end
+  local online=UnitIsConnected(unit)
+  if issecretvalue(online) or online==nil then return false end
+  if peer then
+    if not online and not peer.offline then
+      if peer.batch then peer.sequence=peer.batch.gen end
+      peer.batch,peer.log,peer.logAt,peer.signature=nil,nil,nil,nil
+      peer.id,peer.left,peer.at,peer.route=nil,nil,nil,nil
+      peer.inn,peer.wait,peer.bindAt=nil,nil,nil
+      peer.firstDue,peer.restartAt,peer.backAt,peer.offline=nil,nil,nil,true
+    elseif online and peer.offline then
+      peer.offline,peer.backAt=nil,GetTime()
+      -- Normal traffic can fill the gap before the existing repair tick.
+      peer.firstDue=peer.backAt+4
+    end
+  end
+  return online
+end
+
+-- Observe all confirmed peers even while the tracker is hidden.
+local function onlinePeers()
+  if not UnitIsConnected then return next(heard)~=nil end
+  local any=false
+  for i=1,GetNumSubgroupMembers() do
+    local unit="party"..i
+    local key=member(unit)
+    if heard[key] and connected(unit,peers[key]) then any=true end
+  end
+  return any
+end
+
 local function checkDirections()
   if QT.catchTarget and QT.PartyFocus()~=QT.catchTarget then QT.catchTarget,QT.catchUp=nil,nil end
   checkMeetingPin(true)
@@ -135,8 +170,12 @@ function QT.PartyRosterChanged()
   if IsInGroup() then QT.partyDemo=nil end
   if IsInGroup() and not IsInRaid() then
     for i=1,GetNumSubgroupMembers() do
-      local key=member("party"..i)
-      if key then members[key]=true end
+      local unit="party"..i
+      local key=member(unit)
+      if key then
+        members[key]=true
+        if peers[key] then connected(unit,peers[key]) end
+      end
     end
   end
   for key in pairs(peers) do if not members[key] then peers[key]=nil end end
@@ -181,7 +220,7 @@ local function coverIncomplete()
   local now=GetTime()
   for _,peer in pairs(peers) do
     if peer.batch then peer.batch.requested=true end
-    if peer.firstDue and now>=peer.firstDue then peer.firstDue=nil end
+    if peer.firstDue and (peer.backAt or now>=peer.firstDue) then peer.firstDue=nil end
   end
 end
 
@@ -197,6 +236,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
     local unit="party"..i
     local key=member(unit)
     if key and (key==sender or key==sender.."-"..GetNormalizedRealmName()) then
+      if msg~="X" and not connected(unit,peers[key]) then return end
       -- Discard withdrawals immediately, even during combat. For missed
       -- handshakes request fresh confirmation once sending is allowed.
       if msg~="X" and msg~="Q:0:-1" and restricted() then
@@ -275,7 +315,11 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       end
       if msg:sub(1,2)=="S:" then
         peers[key]=peer
-        if QT.ReceiveProgress(peer,msg) then heard[key]=true; refresh() end
+        if QT.ReceiveProgress(peer,msg) then
+          peer.backAt=nil
+          heard[key]=true
+          refresh()
+        end
         return
       end
       local id,left=msg:match("^Q:(%d+):(%-?%d+)$")
@@ -294,7 +338,7 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         -- A route only applies to the current report. A sender without a
         -- nearby departure sends no R, so retire the previous confirmation.
         peer.id,peer.left,peer.at,peer.route=id,left,GetTime(),nil
-        peer.firstDue=nil -- older clients can report only a focus
+        peer.firstDue,peer.backAt=nil,nil -- older clients can report only a focus
         if changed then checkDirections(); refresh() end
       else
         if not peer.at or GetTime()-peer.at>=30 then return end
@@ -331,11 +375,7 @@ end
 -- Range and connection changes need not produce an addon message. Use
 -- the same checks when drawing the party and when polling the visible UI.
 local function presence(unit,peer,now)
-  local online=true
-  if UnitIsConnected then
-    local connected=UnitIsConnected(unit)
-    online=not issecretvalue(connected) and connected
-  end
+  local online=connected(unit,peer)
   if not online or not peer then return online end
   local near,checked=UnitInRange(unit)
   if issecretvalue(near) or issecretvalue(checked) or not checked then near=nil end
@@ -597,8 +637,7 @@ function QT.PartyCanFly(from,to)
   for i=1,GetNumSubgroupMembers() do
     local unit="party"..i
     local peer=peers[member(unit)]
-    local online=not UnitIsConnected or UnitIsConnected(unit)
-    if not issecretvalue(online) and online and peer then
+    if peer and connected(unit,peer) then
       local route=peer.route
       local now=GetTime()
       local confirmed=route and route.from==from and now-route.at<=45
@@ -616,10 +655,9 @@ function QT.PartyFocus()
   for i=1,GetNumSubgroupMembers() do
     local unit="party"..i
     local leader=UnitIsGroupLeader(unit)
-    local online=not UnitIsConnected or UnitIsConnected(unit)
-    if not issecretvalue(leader) and leader and not issecretvalue(online) and online then
+    if not issecretvalue(leader) and leader then
       local p=peers[member(unit)]
-      if p and p.id~=0 and p.at and GetTime()-p.at<30 then return p.id end
+      if p and connected(unit,p) and p.id~=0 and p.at and GetTime()-p.at<30 then return p.id end
     end
   end
 end
@@ -855,10 +893,12 @@ function QT.PartyTick()
     if GetTime()>=pauseUntil then QT.RejoinParty() end
     return
   end
+  local participating=next(heard)~=nil
+  local online=participating and onlinePeers()
   QT.RetryPartyHello()
   if not sharing() then return end
   local now=GetTime()
-  if not next(heard) then
+  if not participating then
     -- If discovery succeeded but the first request went missing, retry
     -- only the handshake. A greeting alone never permits a log broadcast.
     if retryJoinAt and now>=retryJoinAt then
@@ -868,6 +908,11 @@ function QT.PartyTick()
     return
   end
   retryJoinAt=nil
+  if not online then
+    -- Don't resume an obsolete multi-page transfer when the last peer returns.
+    if QT.ProgressPending() then QT.ResetPartySync() end
+    return
+  end
   if withdrawPending then
     withdrawPending,lastSent=nil,-10
     C_ChatInfo.SendAddonMessage("QTLevel1","Q:0:-1","PARTY")
@@ -980,7 +1025,7 @@ function QT.UpdatePartyPlan(plan,quests,travel)
     reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
   end
   local left=me and me.left or -1
-  if not next(heard) or GetTime()-lastSent<10 then return end
+  if not next(heard) or GetTime()-lastSent<10 or not onlinePeers() then return end
   lastSent=GetTime()
   reportedFocus,reportedAt,withdrawPending=id,lastSent,nil
   C_ChatInfo.SendAddonMessage("QTLevel1","Q:"..id..":"..left,"PARTY")

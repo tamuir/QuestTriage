@@ -1825,7 +1825,12 @@ do
   b.far=true; changed(false)
   b.far=false; changed(true)
   online=false; changed(false)
-  online=true; changed(true)
+  online=true; changed(false)
+  assert(g.sent==sent,"merely checking a connection should not send messages")
+  b.qt.RequestPartySnapshot()
+  b.qt.PartyTick(); g:flush()
+  changed(true)
+  sent=g.sent
   local range=a.env.UnitInRange
   a.env.UnitInRange=function() return true,false end
   changed(false)
@@ -1839,6 +1844,98 @@ do
   g.now=g.now+1
   changed(false)
   assert(a.qt.PartyMembers()[1].stale)
+end
+
+-- A quick disconnect invalidates guidance even within every cache lifetime.
+-- This also works with the tracker closed and without a roster event.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  g.leader=b
+  local qt=a.qt
+  a.db.shareHearth=true
+  local online=true
+  a.env.UnitIsConnected=function() return online end
+  b.qt.lastQuests={{questID=101,objectives={{need=4,have=1}}}}
+  b.qt.PartyTick(); b:report(101,3); g:flush()
+  local function receive(msg) a:event("CHAT_MSG_ADDON","QTLevel1",msg,"PARTY","Player2-East") end
+  receive("B:11:0")
+  assert(qt.PartyCanHearth(11) and qt.PartyCanFly(25,77) and qt.PartyFocus()==101)
+  receive("S:2:1:2:101=01/4;")
+  online=false
+  local sent=g.sent
+  qt.lastQuests={{questID=101,isComplete=true}}
+  qt.PartyTick()
+  receive("S:2:2:2:102=1;")
+  receive("Q:101:3")
+  receive("B:11:0")
+  assert(not qt.PartyMembers()[1].online and g.sent==sent)
+  online=true
+  qt.PartyTick()
+  assert(not qt.PartyFocus() and not qt.PartyCanFly(25,77) and not qt.PartyCanHearth(11))
+  receive("S:2:2:2:102=1;")
+  receive("S:2:1:2:101=01/4;")
+  assert(not qt.PartyMembers()[1].active and a:report(101,0).icon=="turnin")
+  g:flush()
+  sent=g.sent
+  g.now=g.now+7
+  a.locked=true; qt.PartyTick()
+  assert(g.sent==sent)
+  a.locked=false; qt.PartyTick()
+  assert(g.queue[1] and g.queue[1].msg=="?","no recovery after connection returned")
+  g.queue={}
+  sent=g.sent
+  for i=1,20 do g.now=g.now+1; qt.PartyTick() end
+  assert(g.sent==sent,"a silent client started a request loop")
+  receive("S:3:1:1:101=1;")
+  assert(qt.PartyMembers()[1].log[101].ready and not qt.PartyFocus())
+end
+
+-- The first party request also covers receivers that noticed the same
+-- reconnect a tick later. Neither a roster shuffle nor a secret flag is a logout.
+do
+  local g=party(4)
+  local a,b,c,d=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do
+    p:answer(true)
+    p.qt.lastQuests={{questID=101,isComplete=true}}
+  end
+  g:flush()
+  for _,p in ipairs(g.members) do p.qt.PartyTick() end
+  g:flush()
+  local online=true
+  for _,p in ipairs({a,b,c}) do
+    p.env.UnitIsConnected=function(unit)
+      if unit=="party3" then return online end
+      return true
+    end
+  end
+  online="SECRET"
+  assert(not a.qt.PartyMembers()[3].active)
+  online=true
+  assert(a.qt.PartyMembers()[3].log[101].ready)
+  g.now=g.now+6
+  online=false; g:roster()
+  online=true
+  a.qt.PartyTick()
+  g.now=g.now+1
+  b.qt.PartyTick(); c.qt.PartyTick()
+  local requests=0
+  for i=1,12 do
+    g.now=g.now+1
+    for _,p in ipairs({a,b,c}) do
+      p.qt.PartyTick()
+      for _,packet in ipairs(g.queue) do
+        if packet.msg=="?" and packet.to==d then requests=requests+1 end
+      end
+      g:flush()
+    end
+  end
+  assert(requests==1,"multiple requests for a single reconnect")
+  d.qt.PartyTick(); g:flush()
+  for _,p in ipairs({a,b,c}) do assert(p.qt.PartyMembers()[3].log[101].ready) end
 end
 
 -- Repeated focus can carry a changed list of affordable flights. Replan
