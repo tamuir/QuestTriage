@@ -414,11 +414,12 @@ function QT.PartyChoice(id,members)
   end
 end
 
-function QT.SetPartyPriority(id)
+function QT.SetPartyPriority(id,expectedStep)
   if not id then QT.partyPriority=nil; return true end
   local choice=QT.PartyChoice(id,QT.PartyMembers())
   if not choice then return false end
   local step=choice.step or choice
+  if expectedStep and step.id~=expectedStep then return false end
   if step.pickup and QT.PartyPickupBlocker(step.id) then return false end
   QT.partyPriority=choice
   QT.catchTarget,QT.catchUp=nil,nil

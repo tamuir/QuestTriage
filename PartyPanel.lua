@@ -324,14 +324,35 @@ local function liveRows(d,quests,plan)
   return rows
 end
 
+local function priorityTip(choice)
+  local tip={choice.title}
+  if choice.step then tip[2]=L["First finish %s"]:format(choice.step.title) end
+  return tip
+end
+
 local function priorityAction(rows,choice)
-  local minutes=math.ceil(choice.seconds/60)
-  local label=choice.pickup and L["Route to pickup"] or L["Prioritize this quest"]
-  action(rows,label,"priority",choice.id,{choice.title,
-    L["~%d min · %s quest XP"]:format(minutes,QT.Commas(choice.xp)),
-    L["Changes your route until hand-in or until nobody else reports this quest."],
-    L["You still accept and turn in quests yourself."]})
+  local step=choice.step or choice
+  local minutes=math.ceil(step.seconds/60)
+  local label=choice.step and L["Start catch-up"] or choice.pickup and L["Route to pickup"] or L["Prioritize this quest"]
+  local tip=priorityTip(choice)
+  tip[#tip+1]=L["~%d min · %s quest XP"]:format(minutes,QT.Commas(step.xp))
+  if choice.step then tip[#tip+1]=L["This estimate covers the next prerequisite only."] end
+  tip[#tip+1]=L["Changes your route until hand-in or until nobody else reports this quest."]
+  tip[#tip+1]=L["You still accept and turn in quests yourself."]
+  action(rows,label,"priority",choice.id,tip)
+  rows[#rows].data.step=step.id
   rows[#rows].right=L["~%d min"]:format(minutes)
+end
+
+-- A blocked final pickup can still have a reachable prerequisite.
+local function pickupHint(id,choice)
+  local step=choice and choice.step
+  if step and (not step.pickup or not QT.PartyPickupBlocker(step.id)) then
+    return choice,L["First finish %s"]:format(step.title)
+  end
+  local blocker=QT.PartyPickupBlocker(id)
+  if blocker or step then return nil,blocker end
+  return choice
 end
 
 -- Build this index only while the player is inspecting the overview.
@@ -382,9 +403,9 @@ local function overview(rows,log,members)
     local choice=QT.PartyChoice(q.id,members)
     if not q.mine then
       if q.title=="#"..q.id then q.title=QT.PartyQuestTitle(q.id) or q.title end
-      local blocker=QT.PartyPickupBlocker(q.id)
-      if blocker then choice=nil end
-      q.tip[#q.tip+1]=blocker or L["Not in your visible log"]
+      local hint
+      choice,hint=pickupHint(q.id,choice)
+      q.tip[#q.tip+1]=hint or L["Not in your visible log"]
     end
     for _,m in ipairs(members) do
       if q.mine and m.log and not m.log[q.id] then q.tip[#q.tip+1]=m.name.." · "..L["Not listed"] end
@@ -512,7 +533,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[1].style,rows[1].right,rows[1].folded="header",label,closed
     if waiting then action(rows,L["Continue anyway"],"skip",first.skipID or focus) end
     if QT.partyPriority and not (waiting and closed) then
-      action(rows,L["Resume automatic route"],"resume",nil,{QT.partyPriority.title})
+      action(rows,L["Resume automatic route"],"resume",nil,priorityTip(QT.partyPriority))
     end
     if closed and compact then
       compactStatus(rows,quests,members,focus,waiting or QT.partyPriority,meeting,mode)
@@ -554,9 +575,10 @@ function QT.PartyRows(quests,plan,heroID)
     end
   end
   local choice=not d and not waiting and not QT.partyPriority and selected and QT.PartyChoice(selected,members)
-  local pickup=choice or (not d and not selected and QT.partyPriority)
-  if pickup and pickup.pickup and not byID[pickup.id] and not QT.PartyPickupBlocker(pickup.id) then
+  local pickup=choice or (not d and not selected and not waiting and QT.partyPriority)
+  if pickup and pickup.pickup and not byID[pickup.id] and pickupHint(pickup.id,pickup) then
     rows[#rows+1]={style="note",text=pickup.title}
+    if pickup.step then rows[#rows+1]={style="note",text=L["First finish %s"]:format(pickup.step.title)} end
     rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
     for _,m in ipairs(members) do
       local p=m.log and m.log[pickup.id]
@@ -696,7 +718,7 @@ function QT.PartyClick(data)
     return
   elseif op=="priority" or op=="resume" then
     if op=="resume" then QT.SetPartyPriority(nil)
-    elseif not QT.SetPartyPriority(id) then QT.RefreshPartyRows(); return end
+    elseif not QT.SetPartyPriority(id,data.step) then QT.RefreshPartyRows(); return end
     selected,page,returnPage=nil,nil,nil
   elseif op=="meet" then return pinMeeting(id)
   elseif op=="catch" and id==QT.PartyFocus() then QT.catchTarget=id

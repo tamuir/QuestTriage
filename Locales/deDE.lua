@@ -439,6 +439,8 @@ L["Teammates +1"] = "Gruppe +1"
 L["Advances simulated players only."] = "Nur simulierte Spieler erhalten Fortschritt."
 L["Accept a quest with a tracked objective."] = "Nimm eine Quest mit einem verfolgten Ziel an."
 
+L["Start catch-up"] = "Aufholen starten"
+L["This estimate covers the next prerequisite only."] = "Diese Schätzung gilt nur für die nächste Vorquest."
 L["Route to pickup"] = "Zur Questannahme"
 L["Automatic route"] = "Automatische Route"
 L["Priority active"] = "Priorität aktiv"

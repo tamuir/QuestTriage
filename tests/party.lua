@@ -1539,15 +1539,56 @@ do
   local choice=review()
   assert(choice and choice.step and choice.step.id==202,"choose the fastest reachable prerequisite")
   assert(choice.step.xp==80 and choice.step.seconds<60 and not qt.partyPriority)
+  local function button(rows,op,id)
+    for _,r in ipairs(rows) do
+      if r.data and r.data.op==op and (not id or r.data.value==id) then return r end
+    end
+  end
+  qt.PartyClick({op="fold",value=false})
+  qt.PartyClick({op="overview",value=1})
+  local target
+  for i=1,2 do
+    local rows=qt.PartyRows(log)
+    target=button(rows,"inspect",210)
+    if target then break end
+    qt.PartyClick(button(rows,"overview",2).data)
+  end
+  assert(target and table.concat(target.tip," "):find("First finish Fast"),"no review for a teammate's chain")
+  qt.PartyClick(target.data)
+  local rows=qt.PartyRows(log)
+  local start=button(rows,"priority",210)
+  assert(start and start.text=="Start catch-up" and start.right=="~1 min")
+  assert(table.concat(start.tip," "):find("80 quest XP") and rows[3].text=="First finish Fast")
+  assert(not qt.partyPriority and g.sent==sent)
   a.db.hidden[202]=true
+  qt.PartyClick(start.data)
+  assert(not qt.partyPriority,"a stale click silently chose another prerequisite")
   assert(review().step.id==201)
   a.db.deferred[201]=true
   assert(not review(),"do not route to an unreachable, hidden or deferred step")
   a.db.hidden[202],a.db.deferred[201]=nil,nil
-  assert(qt.SetPartyPriority(210))
-  local route=plan()
+  local route
+  qt.Render=function() route=plan() end
+  qt.PartyClick(start.data)
   assert(route.partyPriority==210 and route.jobs[1].id==202 and route.xp==80)
   assert(qt.partyPriority.step.id==202 and g.sent==sent)
+  qt.PartyClick({op="fold",value=true})
+  rows=qt.PartyRows(log,route)
+  assert(#rows==2 and button(rows,"resume").tip[2]=="First finish Fast")
+  qt.PartyClick(button(rows,"resume").data)
+  assert(not qt.partyPriority and route.jobs[1].id==200)
+  assert(qt.SetPartyPriority(210))
+  local removed=table.remove(log,3)
+  assert(plan().jobs[1].id==200 and not qt.partyPriority,"abandoning a step started a different branch")
+  table.insert(log,3,removed)
+  plan()
+  assert(qt.SetPartyPriority(210))
+  g.now=g.now+51
+  assert(plan().jobs[1].id==200 and not qt.partyPriority,"stale teammate kept a chain active")
+  b.qt.PartyTick(); g:flush()
+  plan()
+  assert(qt.SetPartyPriority(210))
+  plan()
   finished[202]=true
   table.remove(log,3)
   qt.NotePartyHandIn(202,80)
