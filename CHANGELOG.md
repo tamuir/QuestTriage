@@ -2,67 +2,34 @@
 
 ## [Unreleased]
 
-- Disconnects clear outdated quest progress and travel advice. The tracker shows **Offline**, then **Syncing** on return. If progress stays **Stale**, use **Request update**. Practice both outcomes with `/questtriage party demo 3 6`.
-- Teammates who pause or turn sharing off appear as **Not sharing** in an active roster. The ready count adjusts without awarding a shared completion. Preview both sides of a break with `/questtriage party demo 3 15`.
-- **Go solo · 5 min** pauses party planning and sharing for a quick errand. Click **Rejoin party planning** to return early. Practice with `/questtriage party demo 3 15`.
-- **Pick up here** highlights quests the current NPC offers that nearby teammates already have. Hover to see who has each quest. Practice solo with `/questtriage party demo 3 14`.
-- Picking up several quests keeps their manual share reminders in order. A double-click can no longer offer the next quest by accident.
-- In **Level together**, the Next card checks who still needs help before you leave a recently completed objective for another trip. Try **Help a teammate** and **Continue anyway** in `/questtriage party demo 3 13`.
-- The party roster stays folded until you open it. A short prompt lets you offer a new pickup manually. Party controls hide during combat.
-- See the hand-in destination when everyone is ready, review a separated leader's quest and check **Quests ready together** in the session recap.
-- **Level together** now scales each quest's ranking bonus by nearby teammates' progress and levels. Ready hand-ins still count. The planner reads levels locally and sends no extra messages.
-- Hover the Next card for group time and personal XP in mixed-level parties. Party tooltips highlight difficult quests and prerequisites still in a teammate's log. Try `/questtriage party demo 3 12` to simulate a level-up.
-- In **Level together**, choose a shared quest in **Party quests** to pin a meeting point without a leader route. Clear it from the panel or try the controls solo with `/questtriage party demo 3 5`.
-- **Party quests** now lets you catch up with any teammate in **Level together**. Preview the next reachable prerequisite and its estimated time and XP. Quest IDs distinguish steps with matching names. Practice solo with `/questtriage party demo 3 10`.
-- Catch-up compares travel, objective work and hand-in time when choosing between prerequisites. Abandoning the active step or losing the last current report for the target ends a manual catch-up route.
-- In **Level together**, open **Party quests** to prioritize a reachable shared quest or route to its pickup. **Resume automatic route** cancels the choice. Try the controls solo with `/questtriage party demo 3 11`.
-- Party quest tooltips show who is routing to each quest and explain known pickup blockers on your character. Quest names are resolved locally.
+## [1.0.0-beta.1] - 2026-12-13
 
-- Party advice reacts sooner when a teammate moves out of range, disconnects or loses an affordable flight. An update received during route planning now waits for the planner to finish.
-- Party sync recovers from lost initial requests, interrupted transfers and unusually large logs. Repeated requests no longer restart a transfer on its first page. Old or malformed updates cannot replace a newer complete report without a valid reset.
-- Hiding a quest discards queued progress containing it. **Share with party** rechecks that a teammate still needs the offer before asking WoW to share it.
+### Level together in Quest Triage 1.0 Beta
 
-- The live party preview keeps the objective hint short and hides it when you expand the full breakdown.
-- **Level together** now compares what each nearby player still needs for each objective. Hover the Next card to see estimated extra time for teammates. Your own XP and leveling forecast stay personal.
-- Delayed quest and route reports no longer bring back a player who stopped sharing. Party sync retries a blocked sharing request after combat or chat restrictions end.
+You're ready to turn in a quest. Your partner still needs two drops. **Duo Play** shows what's left before you leave, so you can help, regroup or keep moving. Play with a partner or bring up to four friends.
 
-- Quest rows now size the travel column to fit visible labels and wrap long titles and status tags. The party help preview shows a single **Help a teammate** button.
+### Duo Play for 2–5 players
 
-- Compact mode tracks current quest progress and keeps your chosen leveling stat when a route estimate is available. A thin gold highlight marks progress and hand-ins. Teal signals full party readiness.
-- Power Leveling highlights objectives you still share with nearby teammates. The folded compact party view prioritizes one coordination action and flags missing reports. No additional party messages are needed.
-- The compass skips repeated rotation updates when the bearing stays the same.
+- **Level together**, **Follow leader** or keep your own route with **Independent**. Your XP forecast stays personal, even when your levels differ.
+- Open **Still working** to compare objective counts. Spot a missed pickup at the quest giver, offer a quest manually or find a prerequisite to catch up.
+- Pin a meeting point, check shared flights or take a five-minute solo break. Hearthstone coordination has its own opt-in.
+- The tracker clears old progress on disconnect, requests fresh reports after a reload and shows who is offline or still syncing.
 
-- Open `/qt options` for routing, tips and vendor settings. **Panel** and **Party** now have their own pages. **Party → Start preview** simulates two teammates without changing your sharing preferences.
+### Solo Play and the new tracker
 
-- The tracker has a dark slate background, clearer section controls and a gold highlight for your current route stop. In Power Leveling, the Next card separates the action from the quest title and shows live walking distance under the compass. Compact mode keeps the destination on the card. Opening the route or a quest section reuses the current plan.
-- Party progress uses teal bars and labels. Missing quests and stale reports stand out in amber. Try the shorter sharing preview with `/questtriage party demo 3 4`.
+- Follow the gold route and live compass. Compact mode keeps the current destination, progress and your chosen leveling stat visible.
+- Power Leveling points to objectives inside quest areas, includes the return walk and can combine two pickups with a shared hand-in. The pickup list filters out duplicates and cross-continent detours.
+- The planner reuses travel estimates. Expanding tracker sections reuses the current route. Find display and group settings on separate **Panel** and **Party** pages.
 
-- The panel uses equal side margins when its contents fit. Quest rows, progress bars and party controls reclaim the space reserved for the scrollbar as soon as it disappears.
+### Start playing
 
-- Click **Still working** for remaining counts by objective, or hover the folded party heading. Labels come from your quest log and require no extra messages.
-- Before leaving for a shared hand-in, the Next card checks each quest at that stop and highlights the objective needed by the largest number of nearby teammates. Try it solo with `/questtriage party demo 3 2`.
+Solo Play works immediately. For Duo Play, each player installs this beta and turns on **Options → AddOns → Quest Triage → Party → Plan with your party**. If you enabled sharing in an earlier version, **opt in again**.
 
-- Power Leveling points to the objective inside a quest area and includes the walk back in its estimate. The Next card shows the target, single-objective count and distance.
-- Two nearby quests can share a return trip to the same NPC, including quests with multiple objective stops. The planner checks whether to pick up one or both before leaving and respects available quest log space.
-- Removed duplicate single pickups and cross-continent suggestions from the Power Leveling pickup list.
-- Reduced planner work by checking active quests and live offers when Questie is ready and reusing travel calculations within each refresh.
+Try one of 15 scenarios while solo and out of combat with `/questtriage party demo 2 13`. Choose **Exit demo** to return to your tracker.
 
-- Party progress reconnects after a UI reload and requests a fresh quest log if an update arrives incomplete. Delayed messages no longer roll back recent progress.
-- Closing Power Leveling withdraws your quest and flight directions while objective updates continue. A follower in combat can discard withdrawn directions without sending a reply.
-- Regroup at a shared objective or hand-in when a teammate is out of range. Click **Meet at…** for a temporary map and minimap marker. No position messages are sent.
-- Try `/questtriage party demo 3 5` to practice regrouping solo. The help, sharing and catch-up scenarios also respond to clicks.
-- Switching compact mode resets scrolling and immediately redraws the current route. Party details fold when you switch to compact. Expand them separately with the party heading.
-- Hover the folded party heading for objective counts. Readiness appears only when everyone reports the current quest.
-- The help tooltip and `/questtriage party status` include your hand-ins and quest XP earned while synced. These totals reset on reload.
+[See the screenshots](https://github.com/tamuir/QuestTriage/blob/v1.0.0-beta.1/docs/gallery.md) · [Party guide](https://github.com/tamuir/QuestTriage/blob/v1.0.0-beta.1/docs/party.md) · [Player guide](https://github.com/tamuir/QuestTriage/blob/v1.0.0-beta.1/docs/guide.md)
 
-- Try `/questtriage party live 3` while solo to see simulated teammates react to real objective progress. The regular Next card keeps your route and labels preview advice.
-- Compare party quests with `/questtriage party quests`. Shared quests appear first. Inspect a quest before offering it manually.
-- Power Leveling estimates nearby group rewards and remaining work separately from your personal XP. The Next card can suggest helping before departing for a hand-in.
-- Added opt-in party progress, per-objective counts, manual quest sharing and help reminders for nearby teammates. Previous sharing users must opt in again.
-- Choose Level together, Follow leader or Independent. Power Leveling can favor nearby shared quests without forcing a distant leader stop.
-- Preview two to five players solo with `/questtriage party demo 3`. Explore ten scenarios under the normal Next card or use `/questtriage party stop` to exit.
-- Added optional catch-up routing through quest prerequisites and a separate opt-in for shared hearthstone readiness.
-- Added bounded party messages, hidden-panel progress updates, stale data cleanup and offline multiplayer tests.
+For beta feedback, run `/qt debug`, review the output and [open an issue](https://github.com/tamuir/QuestTriage/issues) with what you expected and what happened.
 
 ## [0.6.4] - 2026-12-12
 
