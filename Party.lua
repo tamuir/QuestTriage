@@ -409,6 +409,12 @@ function QT.PartyPickupBlocker(id,byID)
   end
 end
 
+-- This is the same difficulty guideline as solo triage. It says nothing
+-- about pickup eligibility and stops mattering once only the hand-in remains.
+function QT.PartyAboveRange(level,questLevel,progress)
+  return level and questLevel and progress and not progress.ready and questLevel>level+QT.MAX_LEVELS_ABOVE
+end
+
 -- A personal, session-only choice. Require a fresh full report, even
 -- if the button was drawn before a withdrawal or a mode change.
 function QT.PartyChoice(id,members)

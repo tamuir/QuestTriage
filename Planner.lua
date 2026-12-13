@@ -210,14 +210,16 @@ local function assess(jobs, origin, travel, keep, previous, together)
   end
   -- Use party estimates only for ranking. XP, the level threshold and personal
   -- ETA still describe the local character. Keep the same switching penalty.
-  local extra,delay=0,0
+  local extra,delay,credit=0,0,0
   for _,job in ipairs(jobs) do
     extra=extra+(job.partyXP or 0)
+    credit=credit+(job.partyCredit or 0)
     delay=delay+(job.partyDelay or 0)
   end
   if extra>0 and reward>0 then
-    -- Cap the reward first so a large party cannot hide extra work.
-    local boost=math.min(1.75,1+extra/reward)
+    -- Each job earns at most its own share of the 75% bonus, even in
+    -- bundles with solo quests or a projected follow-up.
+    local boost=1+0.75*credit/reward
     score=score*boost*secs/math.max(1,secs+delay)
   end
   return { steps = stages, score = score, seconds = secs, xp = reward, jobs = jobs, at = at, used = used,
@@ -408,7 +410,8 @@ function QT.PlanTrips(jobs, origin, travel, keep, search)
       local steps={}
       for _,s in ipairs(parent.steps) do table.insert(steps,s) end
       for _,s in ipairs(child.steps) do table.insert(steps,s) end
-      local chain=assess({{id=parent.id,xp=parent.xp+child.xp,partyXP=parent.partyXP,partyDelay=parent.partyDelay,steps=steps}},origin,search,keep)
+      local chain=assess({{id=parent.id,xp=parent.xp+child.xp,partyXP=parent.partyXP,
+        partyCredit=parent.partyCredit,partyDelay=parent.partyDelay,steps=steps}},origin,search,keep)
       if chain and chain.score>best.score then chain.jobs={parent,child}; best=chain end
     end
     for j = i + 1, math.min(8, #ranked) do
@@ -680,7 +683,7 @@ local function makeJob(id, q, held, complete)
   if not step("turnin", finish, L["Hand in %s"]:format(title), 6, "end:") then return end
   local xp=held and held.xp or q.xp
   if xp<=0 then return end
-  return { id = id, title = title, steps = steps, xp = xp }
+  return { id = id, title = title, level = q.level, steps = steps, xp = xp }
 end
 
 function QT.PreviewBand(level)
@@ -817,14 +820,18 @@ end
 -- One estimate per candidate, outside the repeated trip search. Nearby peers
 -- share the travel leg. Use local reward as a proxy, since XP varies by level.
 local function groupWork(job,held,peers)
-  local count,slowest=0,0
+  local count,slowest,nearby,fit=0,0,0,0
+  local level=held and held.level or job.level
   local objectives=held and held.objectives
   local own,maximum
   for _,m in ipairs(peers) do
     if m.log and m.log[job.id] then job.partyListed=true end
     local p=m.active and m.near and QT.PeerProgress(m,job.id)
+    -- A route-only report can confirm a match, never a missing quest.
+    if p or (m.near and m.log) then nearby=nearby+1 end
     if p then
       count=count+1
+      if not QT.PartyAboveRange(m.level,level,p) then fit=fit+1 end
       if held and p.need and p.need>0 and not p.ready then
         slowest=math.max(slowest,p.left/p.need)
         if not own then
@@ -842,6 +849,8 @@ local function groupWork(job,held,peers)
   end
   if count==0 then return end
   job.partyXP=job.xp*count
+  job.partyCredit=job.xp*fit/nearby
+  job.partyFit,job.partyNearby=fit,nearby
   if not own then return end
   if maximum then
     local total=0
@@ -924,7 +933,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
             key="do:"..p.questID,work=75,text=L["Go do %s"]:format(p.title)}) end
           table.insert(steps,{icon="turnin",loc=p.finish,questID=p.questID,key="end:"..p.questID,
             work=6,text=L["Hand in %s"]:format(p.title)})
-          table.insert(jobs,{id=p.questID,title=p.title,steps=steps,xp=p.xp})
+          table.insert(jobs,{id=p.questID,title=p.title,level=p.level,steps=steps,xp=p.xp})
         end
       end
     end

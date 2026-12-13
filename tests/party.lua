@@ -1224,6 +1224,62 @@ do
   assert(pick().jobs[1].id==102 and not pick().groupXP)
 end
 
+-- One shared quest used to receive the entire party bonus, even with
+-- several other nearby players still on different steps of the chain.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true); p.level=16 end
+  g:flush()
+  local qt,me=a.qt,{level=16}
+  local north={questID=101,title="Ridge",level=17,xp=100,loc=at(80),secondsLeft=40,objectives={{have=2,need=5}}}
+  local south={questID=102,title="Grove",level=16,xp=100,loc=at(-90),secondsLeft=40,objectives={{have=2,need=5}}}
+  qt.QuestFinisher=function(id) return at(id==101 and 100 or -110) end
+  local function plan(log)
+    return qt.BuildPowerPlan(me,qt.Triage(log,me),{},at(0),{speed=7,edges={}})
+  end
+  local function report(p,log)
+    p.qt.lastQuests=log
+    p.qt.PartyLogChanged(); p.qt.PartyTick(); g:flush()
+  end
+  local both={north,south}
+  for _,p in ipairs(a.others) do report(p,both) end
+  assert(plan(both).jobs[1].id==101)
+  b.level=14
+  local sent=g.sent
+  local best=plan(both)
+  assert(best.jobs[1].id==102,"prefer work inside the whole group's level range")
+  local ridge=plan({north})
+  local function bonus(trip) return trip.score*trip.groupSeconds/trip.xp-1 end
+  assert(math.abs(bonus(ridge)-0.75*(size-2)/(size-1))<0.00001)
+  assert(ridge.xp==100 and ridge.groupXP==size*100 and ridge.groupSeconds==ridge.seconds)
+  b.level="SECRET"
+  assert(plan(both).jobs[1].id==101,"unavailable level treated as a blocker")
+  b.level=15
+  assert(plan(both).jobs[1].id==101,"level +2 should count")
+  assert(g.sent==sent)
+  b.level=14
+  g.now=g.now+4
+  report(b,{{questID=101,isComplete=true},south})
+  assert(plan(both).jobs[1].id==101,"ready teammate was penalized for level")
+  g.now=g.now+4
+  report(b,{{questID=100},south})
+  assert(plan(both).jobs[1].id==102,"prioritize work shared by more teammates")
+  b.far=true
+  assert(plan(both).jobs[1].id==101,"distant player's missing quest reduced the bonus")
+  b.far=false
+  g.now=g.now+4
+  report(b,{{questID=101,objectives={{have=0,need=5}}},south})
+  local slow=plan({north})
+  assert(slow.groupSeconds>slow.seconds and slow.seconds==ridge.seconds,"lost slower player's outstanding work")
+  a.db.partyMode="independent"
+  assert(plan(both).jobs[1].id==101 and not plan(both).groupXP)
+  a.db.partyMode="together"
+  g.now=g.now+51
+  assert(not plan(both).groupXP,"expired logs affected the score")
+end
+
 -- Both quests are halfway done. North needs different targets per player,
 -- while South lets everyone finish on the same targets in one pass.
 for size=2,5 do
