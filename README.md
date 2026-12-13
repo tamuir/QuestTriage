@@ -99,10 +99,11 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
-| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–14. |
+| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–15. |
 | `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
 | `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
+| `/questtriage party pause` or `/questtriage party resume` | Pause sharing for five minutes or rejoin early |
 | `/questtriage party status` or `/questtriage party resync` | Check member status or request fresh progress |
 | `/qt stats` | Your leveling stats: XP per hour (session and recent), time to level, how fast objective credits come in |
 | `/qt unhide` | Bring back hidden and skipped quests and items |
@@ -135,6 +136,12 @@ Open **Options → AddOns → Quest Triage → Party** and enable **Plan with yo
 - **Level together** ranks Power Leveling trips using nearby participants' shared quests and remaining work. For each matching objective, the planner uses the highest count still needed by any nearby participant, including you. If you need five wolves and a teammate needs three, the estimate allows for five. If they need three boars instead, it allows for both targets. When objectives differ between logs, the planner falls back to overall progress. Your XP and level forecast stay personal. The separate near-level search still targets your own level. Players can see different recommendations.
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
 - **Independent** shows progress while keeping your own route and travel options.
+
+**Heading to a vendor or trainer?** Expand the party section and click **Go solo · 5 min**. You stay in the group. Once teammates receive the pause, Quest Triage stops asking them to wait for you or follow your route. Your tracker switches to solo planning and clears temporary party priorities, catch-up and meeting pins.
+
+Click **Rejoin party planning** to return early. Otherwise sharing resumes after five minutes, even with the panel closed, once combat and chat restrictions clear. Your saved party mode stays the same. Leaving the group, joining a raid or reloading ends the pause. Turning sharing off cancels automatic return.
+
+Try `/questtriage party demo 3 15` while solo to practice the vendor stop and rejoin immediately.
 
 **Mixed levels and quest chains.** In Level together, a shared quest can earn up to 75% more weight in the trip ranking before travel and extra work are taken into account. The bonus scales with the share of nearby teammates who have the quest and can work on it. If only one of two nearby teammates has it, the bonus is 37.5%. A teammate more than two levels below the quest still contributes to the time estimate, but only counts toward the bonus once ready to hand in or within two levels. The planner uses levels visible in your client. An unknown level leaves the usual shared quest preference in place. A current route alone can confirm a match, but only a current quest log counts as evidence of a missing quest.
 
@@ -192,7 +199,7 @@ Click **Meet at…** to replace your Quest Triage marker with a temporary map an
 
 Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5 and 10–14 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority, handling a level gap, deciding when to leave and spotting shared pickups. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5 and 10–15 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority, handling a level gap, deciding when to leave, spotting shared pickups and taking a solo break. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.
