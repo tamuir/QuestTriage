@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- In **Level together**, open **Party quests** to prioritize a reachable shared quest or route to its pickup. **Resume automatic route** cancels the choice. Try the controls solo with `/questtriage party demo 3 11`.
+- Party quest tooltips show who is routing to each quest and explain known pickup blockers on your character. Quest names are resolved locally.
+
 - Party advice reacts sooner when a teammate moves out of range, disconnects or loses an affordable flight. An update received during route planning now waits for the planner to finish.
 - Party sync recovers from lost initial requests, interrupted transfers and unusually large logs. Repeated requests no longer restart a transfer on its first page. Old or malformed updates cannot replace a newer complete report without a valid reset.
 - Hiding a quest discards queued progress containing it. **Share with party** rechecks that a teammate still needs the offer before asking WoW to share it.

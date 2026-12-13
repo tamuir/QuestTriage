@@ -99,7 +99,7 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
-| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–10. |
+| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–11. |
 | `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
 | `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
@@ -142,11 +142,15 @@ Before you leave, the Next card checks consecutive hand-ins at the same stop. If
 
 Click **Still working** to see remaining counts grouped by objective, three objectives per page. This view includes you and synced teammates, even if they are far away. The labels come from your own quest log. If the labels are unavailable or the objective requirements differ, the panel falls back to player totals. This feature sends no extra messages.
 
-Compact mode folds the party details into one status line. It shows at most one additional row, prioritizing a hand-in wait, a meeting point, a catch-up step, then coordinated hearthstones. A missing or outdated quest report shows the player's name in amber. Switching to compact returns to the top. Hover the party heading to see player counts and outstanding objectives. Click the heading to reopen just that section. Your expanded panel remembers its own view.
+Compact mode folds the party details into one status line. It shows at most one additional row, prioritizing a hand-in wait, the control to resume automatic routing, a meeting point, a catch-up step, then coordinated hearthstones. A missing or outdated quest report shows the player's name in amber. Switching to compact returns to the top. Hover the party heading to see player counts and outstanding objectives. Click the heading to reopen just that section. Your expanded panel remembers its own view.
 
 The **?** tooltip and `/questtriage party status` show your session's hand-ins and quest XP while synced, including how many of those quests were still in a teammate's reported log. These totals stay in memory and reset on reload.
 
-**Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress. Click a quest from your log to inspect it. Click a quest name to cycle through your log and hover a player for individual counts. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. The button checks again that a current shared log still lacks the quest. WoW checks eligibility.
+**Party quests** lists the most widely shared quests first. The fraction counts ready players among those reporting each quest. Hover for individual progress and to see who is currently routing to that quest. For quests you don't have, the tooltip can explain a level requirement, unfinished prerequisite, full quest log or previous completion. Names come from your client and the bundled catalog. An unknown name appears as a quest ID. A missing entry can mean a hidden or previously completed quest. Use **Share with party** to offer a shareable quest manually. The button checks again that a current shared log still lacks the quest. WoW checks eligibility.
+
+**Choose a quest together.** In Power Leveling with **Level together** enabled, open **Party quests** or use `/questtriage party quests`. Click a quest to review it without changing your route. If your planner can reach it and a teammate has it in a current shared log, choose **Prioritize this quest** or **Route to pickup**. Hover the button for estimated trip time and XP. You still accept and turn in the quest yourself.
+
+The choice temporarily overrides automatic trip ranking, including the search for the fastest level. It applies to your own route. Teammates using **Follow leader** can still follow your recommendation if you're the leader. Choose **Resume automatic route** to cancel. The priority also ends on hand-in, loss of the shared quest or route, leaving Level together, closing the tracker or reloading. Try the controls solo with `/questtriage party demo 3 11`.
 
 Closing the panel keeps objective progress in sync and withdraws your current route and flight suggestions. Combat, raids and chat restrictions pause outgoing updates. After a reload or a blocked sharing request, the addon requests fresh progress when messaging is available. Once a teammate turns sharing off and the stop signal arrives, late quest and route updates from that teammate are ignored until sharing resumes or they leave the party.
 
@@ -166,7 +170,7 @@ Click to replace your Quest Triage marker with a temporary map and minimap pin. 
 
 Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. In scenarios 2, 4, 5 and 10, try helping a teammate, practicing quest sharing, regrouping and catching up. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5, 10 and 11 let you practice helping a teammate, sharing, regrouping, catching up and changing quest priority. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.
