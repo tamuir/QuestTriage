@@ -166,9 +166,11 @@ The visible tracker checks every two seconds for changes in range, connection an
 
 When the leader is ahead on a catalog quest, **Catch up** offers a route to an eligible pickup or the quickest reachable prerequisite. Starting it is optional. **Stop catch-up** returns to your usual recommendations.
 
-**Regrouping.** When WoW reports a synced player out of range, the party panel can offer **Meet at…**. The leader's current quest must be in the bundled catalog and shared by the active participants. The suggestion uses a single known objective location, or the hand-in once everyone is ready. If there are several possible objective locations, the addon waits for a clear destination. Independent mode skips regrouping.
+**Regrouping.** When WoW reports a synced player out of range, **Meet at…** suggests a location for the leader's current quest if the active participants share it. Quest Triage uses the quest's single known objective location, or the hand-in once everyone is ready. It skips ambiguous locations and quests outside the bundled catalog. Independent mode skips regrouping.
 
-Click to replace your Quest Triage marker with a temporary map and minimap pin. Each person chooses whether to pin it. It leaves Blizzard's tracking alone and sends no coordinates. Right-click the marker to dismiss it. It also clears on arrival or when the meeting no longer applies.
+In **Level together**, open **Party quests** and click a shared quest to choose a meeting point even when the leader has no route. Every participant sharing progress needs a current quest log showing that quest. Each player chooses the pin separately. Your route stays unchanged.
+
+Click **Meet at…** to replace your Quest Triage marker with a temporary map and minimap pin. It leaves Blizzard's tracking alone and sends no coordinates. Choose **Clear meeting pin** or right-click the marker to dismiss it. It also clears on arrival or when the meeting no longer applies. Practice with `/questtriage party demo 3 5` to try the controls without placing a real pin.
 
 **Live preview** follows your actual quest counts with fictional teammates. As you earn credit, some simulated players move ahead and others lag behind. **Teammates +1** advances only their simulated progress. If the preview matches your current Next quest, the card labels the simulated advice. Your route and real quest log stay unchanged. The live preview pauses in combat and ends when you group or type `/questtriage party stop`.
 
