@@ -179,6 +179,12 @@ Use **Resume automatic route** to stop. The planner also returns to normal if yo
 
 Closing the panel keeps objective progress in sync and withdraws your current route and flight suggestions. Combat, raids and chat restrictions pause outgoing updates. After a reload or a blocked sharing request, the addon requests fresh progress when messaging is available. Once a teammate turns sharing off and the stop signal arrives, late quest and route updates from that teammate are ignored until sharing resumes or they leave the party.
 
+**When someone disconnects.** Keep following your own route. Quest Triage clears that player's quest progress, leader directions, flights and hearthstone confirmations when WoW reports them offline. They stay in the roster but cannot hold up a hand-in or count as ready. If everyone else is offline, routine progress updates stop.
+
+When the player comes back, **Syncing** means the tracker is waiting for fresh information. After a short delay, it can request an update automatically. If you see **Stale**, expand the party section and choose **Request update**. The button returns if the player remains silent. You can keep playing throughout.
+
+Practice both outcomes with `/questtriage party demo 3 6` while solo. Choose **Practice reconnect**, then **Receive progress**. Choose **Reset preview** and try **Simulate timeout** followed by **Request update**. The preview sends no messages.
+
 If discovery succeeds but the first sharing request goes unanswered, Quest Triage retries once. A greeting alone never starts quest sharing. If a confirmed teammate's first report goes missing or a log arrives in pieces, the addon can request a replacement. The panel uses the last complete log for up to 50 seconds from receipt. Use `/questtriage party resync` to request an update manually.
 
 The addon sends at most one quest-log page per second. Repeated requests during a transfer queue one replacement. If an unusually large log exceeds 16 pages, the longest entries use quest totals, or just completion status when the totals are too large. Hiding a quest discards any queued transfer containing it.
@@ -197,7 +203,7 @@ Click **Meet at…** to replace your Quest Triage marker with a temporary map an
 
 Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5 and 10–15 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority, handling a level gap, deciding when to leave, spotting shared pickups and taking a solo break. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4–6 and 10–15 let you practice helping a teammate, sharing, regrouping, reconnecting, catching up, changing quest priority, handling a level gap, deciding when to leave, spotting shared pickups and taking a solo break. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.

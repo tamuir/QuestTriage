@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- Disconnects clear outdated quest progress and travel advice. The tracker shows **Offline**, then **Syncing** on return. If progress stays **Stale**, use **Request update**. Practice both outcomes with `/questtriage party demo 3 6`.
 - Teammates who pause or turn sharing off appear as **Not sharing** in an active roster. The ready count adjusts without awarding a shared completion. Preview both sides of a break with `/questtriage party demo 3 15`.
 - **Go solo · 5 min** pauses party planning and sharing for a quick errand. Click **Rejoin party planning** to return early. Practice with `/questtriage party demo 3 15`.
 - **Pick up here** highlights quests the current NPC offers that nearby teammates already have. Hover to see who has each quest. Practice solo with `/questtriage party demo 3 14`.
