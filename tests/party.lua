@@ -1938,6 +1938,69 @@ do
   for _,p in ipairs({a,b,c}) do assert(p.qt.PartyMembers()[3].log[101].ready) end
 end
 
+-- Show who's offline even with no current quest. An online but silent peer
+-- eventually offers a manual retry. Never send through a stale button.
+for size=2,5 do
+  local g=party(size)
+  local a,b=unpack(g.members)
+  local qt,env=a.qt,a.env
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  for _,p in ipairs(a.others) do
+    p.qt.lastQuests={{questID=101,isComplete=true}}
+    p.qt.PartyTick()
+  end
+  g:flush()
+  local online=false
+  env.UnitIsConnected=function(unit) return unit~="party1" or online end
+  env.QuestTriageDB.opts.compact=size%2==0
+  qt.lastQuests={{questID=101,title="Hunt",isComplete=true}}
+  qt.lastSpecs={{style="hero",text="Hand in",questID=101}}
+  env.QuestTriageFrame:Show()
+  qt.Render=qt.RefreshPartyRows
+  qt.RefreshPartyRows()
+  local function scan()
+    local member,request
+    for _,row in ipairs(qt.lastSpecs) do
+      if row.text=="Player2" then member=row end
+      if row.data and row.data.op=="sync" then request=row.data end
+    end
+    return member,request
+  end
+  local h=qt.lastSpecs[2]
+  assert(h.text=="Player2 · Offline" and h.tip[#h.tip]:find("Keep going"))
+  if size==2 then assert(qt.PartyRows({})[1].text==h.text) end
+  qt.PartyClick(h.data)
+  local row,request=scan()
+  assert(row.right=="Offline" and row.unavailable and not request)
+  online=true
+  assert(qt.PartyStateChanged())
+  qt.RefreshPartyRows()
+  row,request=scan()
+  assert(row.right=="Syncing" and not request and not qt.PartyStateChanged())
+  qt.PartyClick(qt.lastSpecs[2].data)
+  h=qt.lastSpecs[2]
+  assert(h.text=="Player2 · Syncing" and not h.tone and not h.allReady)
+  g.now=g.now+10
+  assert(qt.PartyStateChanged())
+  qt.RefreshPartyRows()
+  assert(qt.lastSpecs[2].text=="Player2 · Stale")
+  qt.PartyClick(qt.lastSpecs[2].data)
+  row,request=scan()
+  assert(row.right=="Stale" and request)
+  local sent=g.sent
+  online=false
+  qt.PartyClick(request)
+  assert(g.sent==sent and not select(2,scan()))
+  online=true
+  b.qt.RequestPartySnapshot(); b.qt.PartyTick(); g:flush()
+  qt.RefreshPartyRows()
+  row,request=scan()
+  assert(row.right=="Ready" and not request and qt.lastSpecs[2].allReady)
+  assert(not qt.PartyRecap(),"reconnection counted as quest progress")
+end
+
 -- Repeated focus can carry a changed list of affordable flights. Replan
 -- only when the confirmation changes or expires, never for a heartbeat.
 do

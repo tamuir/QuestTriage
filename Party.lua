@@ -389,7 +389,9 @@ local function presence(unit,peer,now)
     local value=UnitLevel(unit)
     if not issecretvalue(value) and type(value)=="number" and value>0 then level=value end
   end
-  return online,near,log,id,inn,route,level
+  local syncing=peer.backAt and (now-peer.backAt<10 or
+    (peer.batch and now-peer.batch.at<peer.batch.n+4))
+  return online,near,log,id,inn,route,level,syncing
 end
 
 -- Compare the last drawn flags, IDs and flight confirmation. Never keep a
@@ -402,8 +404,8 @@ function QT.PartyStateChanged()
     local peer=peers[member(unit)]
     if peer and peer.display then
       local view=peer.display
-      local online,near,log,id,inn,route,level=presence(unit,peer,now)
-      if view.online~=online or view.log~=(log~=nil) or view.id~=id or view.inn~=inn or view.route~=route
+      local online,near,log,id,inn,route,level,syncing=presence(unit,peer,now)
+      if view.online~=online or view.syncing~=syncing or view.log~=(log~=nil) or view.id~=id or view.inn~=inn or view.route~=route
           or view.level~=level or ((log or id) and view.near~=near) then return true end
     end
   end
@@ -419,13 +421,13 @@ function QT.PartyMembers(remember)
     local unit="party"..i
     local key=member(unit)
     local peer=peers[key]
-    local online,near,log,id,inn,route,level=presence(unit,peer,now)
+    local online,near,log,id,inn,route,level,syncing=presence(unit,peer,now)
     local leader=UnitIsGroupLeader(unit)
     local m={name=key or unit,online=online,participating=heard[key],withdrawn=withdrawn[key],leader=not issecretvalue(leader) and leader,near=near}
     if remember and peer then
       local view=peer.display or {}
       view.online,view.near,view.log,view.id,view.inn=online,near,log~=nil,id,inn
-      view.route,view.level=route,level
+      view.route,view.level,view.syncing=route,level,syncing
       peer.display=view
     end
     if online and peer then
@@ -436,7 +438,8 @@ function QT.PartyMembers(remember)
         -- Never infer readiness from a countdown reaching zero. Require a new confirmation.
         m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(now-peer.bindAt)))
       end
-      m.stale=not m.active and (peer.at or peer.logAt)
+      m.syncing=syncing
+      m.stale=not m.active and not syncing and (peer.at or peer.logAt or peer.backAt)
     end
     list[i]=m
   end

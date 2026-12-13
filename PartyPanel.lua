@@ -86,7 +86,14 @@ end
 local function unavailableStatus(m)
   if m.withdrawn then return L["Not sharing"] end
   if not m.online then return L["Offline"] end
+  if m.syncing then return L["Syncing"] end
   if m.stale then return L["Stale"] end
+end
+
+local function connectionTip(status)
+  if status==L["Offline"] then return L["Keep going. Progress will refresh when this player returns."] end
+  if status==L["Syncing"] then return L["Waiting for fresh progress before using this player's route."] end
+  if status==L["Stale"] then return L["Progress expired. Request an update or keep going."] end
 end
 
 local function memberRow(name,p,extra,status,member,id,level)
@@ -99,6 +106,8 @@ local function memberRow(name,p,extra,status,member,id,level)
   end
   if note then detail[#detail+1]=note end
   if member and member.withdrawn then detail[#detail+1]=L["Excluded from ready counts until sharing resumes."] end
+  local hint=connectionTip(status)
+  if hint then detail[#detail+1]=hint end
   local right=status or L["Unknown"]
   local progress
   if p then
@@ -272,8 +281,24 @@ local function summary(members)
   return L["%d/%d synced"]:format(active+1,total),active,total,table.concat(names," ")
 end
 
+local function needsUpdate(members)
+  for _,m in ipairs(members or {}) do
+    if m.participating and m.online and not m.active and not m.syncing then return true end
+  end
+end
+
 local function readyLabel(total,members)
   return total<#members+1 and L["Synced players ready"] or L["Everyone is ready."]
+end
+
+local function showIssue(header,member,status)
+  local tip=header.tip
+  tip[#tip+1]=header.text
+  if member.log then tip[#tip+1]=L["Missing quest"] end
+  local hint=connectionTip(status)
+  if hint then tip[#tip+1]=hint end
+  header.text=member.name:match("^[^-]+").." · "..status
+  if status~=L["Syncing"] then header.tone="amber" end
 end
 
 -- A collapsed header shows readiness only if every participant has a current
@@ -282,7 +307,7 @@ local function readiness(header,quest,me,members,compact)
   local id,title,total=quest.questID,quest.title,header.partySize or #members+1
   local tip=header.tip
   local complete,ready=true,me.ready and 1 or 0
-  local issue,missing
+  local issue,issueStatus
   local function add(name,p,status)
     if p then
       if p.ready then status=L["Ready"]
@@ -299,9 +324,8 @@ local function readiness(header,quest,me,members,compact)
     local status=unavailableStatus(m) or m.log and L["Not listed"] or L["Unknown"]
     if not p and not m.withdrawn then
       complete=false
-      if not issue or (m.log and not missing) then
-        issue=m.name:match("^[^-]+").." · "..status
-        missing=m.log~=nil
+      if not issue or (not issue.log and (m.log or (m.stale and not issue.stale))) then
+        issue,issueStatus=m,status
       end
     elseif p and p.ready then ready=ready+1 end
     add(m.name,p,status)
@@ -318,9 +342,7 @@ local function readiness(header,quest,me,members,compact)
       header.tone="mint"
     end
   elseif compact and issue then
-    tip[#tip+1]=header.text
-    if missing then tip[#tip+1]=L["Missing quest"] end
-    header.text,header.tone=issue,"amber"
+    showIssue(header,issue,issueStatus)
   end
   if ready<total then
     local lines=QT.PartyNeeds(quest,me,members)
@@ -848,6 +870,12 @@ function QT.PartyRows(quests,plan,heroID)
     end
     if closed then
       compactStatus(rows,quests,members,focus,waiting or QT.partyPriority or pickupToShare or offer,meeting,mode)
+      if active==0 and rows[1].text==modes[mode] then
+        for _,m in ipairs(members) do
+          local status=unavailableStatus(m)
+          if m.participating and status then showIssue(rows[1],m,status); break end
+        end
+      end
       return rows
     end
     if meeting and (chosen or not QT.partyPriority or meeting.id==QT.partyPriority.id) then
@@ -855,7 +883,10 @@ function QT.PartyRows(quests,plan,heroID)
       if not meeting.chosenID then focus=meeting.id end
     end
     if active==0 then
-      action(rows,L["Request update"],"sync",nil,{L["No active sync"]})
+      if needsUpdate(members) then action(rows,L["Request update"],"sync",nil,{L["No active sync"]}) end
+      for _,m in ipairs(members) do
+        rows[#rows+1]=memberRow(m.name,nil,nil,unavailableStatus(m),m)
+      end
       return rows
     end
   end
@@ -1020,7 +1051,7 @@ function QT.PartyRows(quests,plan,heroID)
       hearthRows(rows,members,QT.HearthState())
     end
     partyControls(rows,mode,waiting)
-    if active+1<total then action(rows,L["Request update"],"sync") end
+    if active+1<total and needsUpdate(members) then action(rows,L["Request update"],"sync") end
     if selected then action(rows,L["Back to current quest"],"reset") end
   end
   return rows
@@ -1104,7 +1135,8 @@ function QT.PartyClick(data)
     if data.departure then id=nil end
     QT.SkipPartyWait(id,data.helpID)
   elseif op=="mode" then QuestTriageCharDB.partyMode=id; QT.catchTarget=nil
-  elseif op=="sync" then QT.ResyncParty()
+  elseif op=="sync" then
+    if needsUpdate(QT.PartyMembers()) then QT.ResyncParty() end
   elseif op=="overview" then page,selected,returnPage=id,nil,nil
   elseif op=="inspect" then returnPage,page,selected=page,nil,id
   elseif op=="cycle" then selected=id
