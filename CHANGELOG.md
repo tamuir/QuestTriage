@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- The live party preview keeps the objective hint short and hides it when you expand the full breakdown.
+- **Level together** now compares what each nearby player still needs for each objective. Hover the Next card to see estimated extra time for teammates. Your own XP and leveling forecast stay personal.
+- Delayed quest and route reports no longer bring back a player who stopped sharing. Party sync retries a blocked sharing request after combat or chat restrictions end.
+
 - Quest rows now size the travel column to fit visible labels and wrap long titles and status tags. The party help preview shows a single **Help a teammate** button.
 
 - Compact mode tracks current quest progress and keeps your chosen leveling stat when a route estimate is available. A thin gold highlight marks progress and hand-ins. Teal signals full party readiness.
