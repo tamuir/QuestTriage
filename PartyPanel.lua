@@ -459,7 +459,7 @@ function QT.PartyRows(quests,plan,heroID)
     return d.rows
   end
   if not d and not QuestTriageCharDB.sharePlan then return end
-  local members=d and demoGroup(d) or QT.PartyMembers()
+  local members=d and demoGroup(d) or QT.PartyMembers(true)
   if not members or #members==0 then return end
   local label,active=summary(members)
   if not d and active==0 and not QT.HasPartyPeer() then return end

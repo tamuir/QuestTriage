@@ -3,9 +3,10 @@ local core = ...
 local ns = setmetatable({ICONS={}}, {__index=core})
 local function noop() end
 local queue, now, runs, target, combat = {}, 0, 0
+local panelTick
 local env = setmetatable({
   StaticPopupDialogs={}, SlashCmdList={}, QuestTriageDB={opts={style="power"}}, QuestTriageCharDB={history={},hidden={}},
-  C_Timer={After=function(_,fn) queue[#queue+1]=fn end,NewTicker=function() end},
+  C_Timer={After=function(_,fn) queue[#queue+1]=fn end,NewTicker=function(seconds,fn) if seconds==2 then panelTick=fn end end},
   debugprofilestop=function() return now end, GetTime=function() return now/1000 end,
   time=os.time, InCombatLockdown=function() return combat end, UnitOnTaxi=noop,
   UnitLevel=function() return 12 end, UnitIsDeadOrGhost=noop, GetBindLocation=noop,
@@ -97,6 +98,34 @@ env.QuestTriageDB.opts.compact=true
 ns.Render()
 drain()
 assert(ns.lastSpecs[2].text=="Group" and ns.lastSpecs[3].text=="Friend")
+
+-- A visible tracker rechecks range on its existing two-second tick.
+-- No repeated full refresh while standing still with unchanged teammates.
+do
+  local changed,checks=false,0
+  env.IsInGroup=function() return true end
+  env.IsInRaid=noop
+  ns.RetryPartyHello,ns.PartyLogChanged=noop,noop
+  ns.PartyStateChanged=function() checks=checks+1; return changed end
+  env.QuestTriageCharDB.sharePlan=true
+  ns.Render(); drain()
+  local before=runs
+  now=now+2000
+  panelTick(); drain()
+  assert(checks==1 and runs==before)
+  changed=true
+  now=now+2000
+  panelTick(); drain()
+  assert(checks==2 and runs==before+1)
+  changed=false
+  now=now+2000
+  panelTick(); drain()
+  assert(checks==3 and runs==before+1)
+  env.QuestTriageCharDB.sharePlan=false
+  now=now+2000
+  panelTick(); drain()
+  assert(checks==3 and runs==before+1)
+end
 
 -- Exercise the actual +/- button, including a change during a yielded plan.
 local toggle

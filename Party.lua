@@ -228,8 +228,8 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
       if id and #id<=9 and #left<=9 and tonumber(left)>=-1 then
         id,left=tonumber(id),tonumber(left)
         if id==0 then
-          if left~=-1 or not (peer.at or peer.routes) then return end
-          peer.id,peer.left,peer.at,peer.routes=nil,nil,nil,nil
+          if left~=-1 or not (peer.at or peer.route) then return end
+          peer.id,peer.left,peer.at,peer.route=nil,nil,nil,nil
           checkDirections()
           refresh()
           return
@@ -239,21 +239,20 @@ function QT.ReceivePartyPlan(prefix,msg,channel,sender)
         local changed=peer.id~=id or peer.left~=left or not peer.at or GetTime()-peer.at>=30
         -- A route only applies to the current report. A sender without a
         -- nearby departure sends no R, so retire the previous confirmation.
-        peer.id,peer.left,peer.at,peer.routes=id,left,GetTime(),nil
+        peer.id,peer.left,peer.at,peer.route=id,left,GetTime(),nil
         if changed then checkDirections(); refresh() end
       else
         if not peer.at or GetTime()-peer.at>=30 then return end
         local from, destinations=msg:match("^R:(%d+):([%d,]*)$")
         if from and #from<=9 and not destinations:find("^,") and not destinations:find(",$") and not destinations:find(",,") then
-          local route={at=GetTime()}
+          local route={at=GetTime(),from=tonumber(from),signature=msg}
           for n in destinations:gmatch("%d+") do
             if #n>9 then return end
             route[tonumber(n)]=true
           end
           peers[key]=peer
           -- Each client advertises only one departure at a time.
-          peer.routes={}
-          peer.routes[tonumber(from)]=route
+          peer.route=route
         end
       end
       return
@@ -273,31 +272,67 @@ function QT.PartyMode()
   return QuestTriageCharDB.partyMode or "together"
 end
 
+-- Range and connection changes need not produce an addon message. Use
+-- the same checks when drawing the party and when polling the visible UI.
+local function presence(unit,peer,now)
+  local online=true
+  if UnitIsConnected then
+    local connected=UnitIsConnected(unit)
+    online=not issecretvalue(connected) and connected
+  end
+  if not online or not peer then return online end
+  local near,checked=UnitInRange(unit)
+  if issecretvalue(near) or issecretvalue(checked) or not checked then near=nil end
+  local log=QT.ProgressFresh(peer,now) and peer.log or nil
+  local id=peer.at and now-peer.at<30 and peer.id or nil
+  local inn=peer.bindAt and now-peer.bindAt<25 and peer.inn>0 and peer.inn or nil
+  local route=peer.route and now-peer.route.at<=45 and peer.route.signature or nil
+  return online,near,log,id,inn,route
+end
+
+-- Compare the last drawn flags, IDs and flight confirmation. Never keep a
+-- second quest log or trigger a refresh just because a heartbeat arrived.
+function QT.PartyStateChanged()
+  if not next(heard) or not sharing() then return false end
+  local now=GetTime()
+  for i=1,GetNumSubgroupMembers() do
+    local unit="party"..i
+    local peer=peers[member(unit)]
+    if peer and peer.display then
+      local view=peer.display
+      local online,near,log,id,inn,route=presence(unit,peer,now)
+      if view.online~=online or view.log~=(log~=nil) or view.id~=id or view.inn~=inn or view.route~=route
+          or ((log or id) and view.near~=near) then return true end
+    end
+  end
+  return false
+end
+
 -- Missing, offline and stale members are never treated as ready or allowed to block progress.
-function QT.PartyMembers()
+function QT.PartyMembers(remember)
   if not sharing() then return end
   local list={}
+  local now=GetTime()
   for i=1,GetNumSubgroupMembers() do
     local unit="party"..i
     local key=member(unit)
     local peer=peers[key]
-    local online=true
-    if UnitIsConnected then
-      local connected=UnitIsConnected(unit)
-      online=not issecretvalue(connected) and connected
-    end
-    local near,checked=UnitInRange(unit)
+    local online,near,log,id,inn,route=presence(unit,peer,now)
     local leader=UnitIsGroupLeader(unit)
-    local m={name=key or unit,online=online,leader=not issecretvalue(leader) and leader}
-    if not issecretvalue(near) and not issecretvalue(checked) and checked then m.near=near end
+    local m={name=key or unit,online=online,leader=not issecretvalue(leader) and leader,near=near}
+    if remember and peer then
+      local view=peer.display or {}
+      view.online,view.near,view.log,view.id,view.inn=online,near,log~=nil,id,inn
+      view.route=route
+      peer.display=view
+    end
     if online and peer then
-      m.log=QT.ProgressFresh(peer,GetTime()) and peer.log or nil
-      if peer.at and GetTime()-peer.at<30 then m.id,m.left=peer.id,peer.left end
-      m.active=m.log or m.id
-      if peer.bindAt and GetTime()-peer.bindAt<25 and peer.inn>0 then
-        m.inn=peer.inn
+      m.log,m.id,m.active=log,id,log or id
+      if id then m.left=peer.left end
+      if inn then
+        m.inn=inn
         -- Never infer readiness from a countdown reaching zero. Require a new confirmation.
-        m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(GetTime()-peer.bindAt)))
+        m.wait=peer.wait==0 and 0 or math.max(1,math.ceil(peer.wait-(now-peer.bindAt)))
       end
       m.stale=not m.active and (peer.at or peer.logAt)
     end
@@ -375,10 +410,11 @@ function QT.PartyCanFly(from,to)
     local peer=peers[member(unit)]
     local online=not UnitIsConnected or UnitIsConnected(unit)
     if not issecretvalue(online) and online and peer then
-      local route=peer.routes and peer.routes[from]
-      if (peer.at and GetTime()-peer.at<30) or QT.ProgressFresh(peer,GetTime())
-          or (route and GetTime()-route.at<=45) then
-        if not route or not route[to] or GetTime()-route.at>45 then return false end
+      local route=peer.route
+      local now=GetTime()
+      local confirmed=route and route.from==from and now-route.at<=45
+      if (peer.at and now-peer.at<30) or QT.ProgressFresh(peer,now) or confirmed then
+        if not confirmed or not route[to] then return false end
         any=true
       end
     end

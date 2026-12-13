@@ -748,6 +748,85 @@ do
   assert(not plan(false).partyHint)
 end
 
+-- The visible panel must respond to range, connectivity and expiry even
+-- when no quest, roster or chat event arrives between panel ticks.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=a.qt
+  local log={{questID=101,title="Wolves",isComplete=true}}
+  local function draw()
+    local plan={jobs={{id=101}},steps={{icon="turnin",questID=101,text="Wolves"}}}
+    qt.UpdatePartyPlan(plan,log,qt.ReadTravel(at(0)))
+    local rows=qt.PartyRows(log,plan)
+    local waiting=plan.steps[1].icon=="group"
+    assert(waiting==(rows[2]~=nil and rows[2].data.op=="skip"),"card and panel disagree")
+    return waiting
+  end
+  local online=true
+  a.env.UnitIsConnected=function() return online end
+  b.qt.lastQuests={{questID=101,objectives={{have=1,need=5}}}}
+  b.qt.PartyTick(); g:flush()
+  assert(draw())
+  local sent=g.sent
+  local function changed(waiting)
+    assert(qt.PartyStateChanged(),"missed an unannounced party change")
+    assert(draw()==waiting)
+    assert(not qt.PartyStateChanged(),"unchanged status retriggered planning")
+  end
+  assert(not qt.PartyStateChanged())
+  b.far=true; changed(false)
+  b.far=false; changed(true)
+  online=false; changed(false)
+  online=true; changed(true)
+  local range=a.env.UnitInRange
+  a.env.UnitInRange=function() return true,false end
+  changed(false)
+  a.env.UnitInRange=function() return "SECRET",true end
+  assert(not qt.PartyStateChanged(),"unknown range must stay unknown")
+  a.env.UnitInRange=range
+  changed(true)
+  assert(g.sent==sent,"range checks sent party messages")
+  g.now=g.now+49
+  assert(not qt.PartyStateChanged())
+  g.now=g.now+1
+  changed(false)
+  assert(a.qt.PartyMembers()[1].stale)
+end
+
+-- Repeated focus can carry a changed list of affordable flights. Replan
+-- only when the confirmation changes or expires, never for a heartbeat.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=a.qt
+  b.qt.lastQuests={{questID=101,isComplete=true}}
+  b.qt.PartyTick()
+  local function report(money,changed)
+    b.money=money
+    b:report(101,0); g:flush()
+    if changed~=nil then assert(qt.PartyStateChanged()==changed,"flight change missed or repeated") end
+    qt.PartyRows(b.qt.lastQuests)
+    assert(qt.PartyCanFly(25,77)==(money>=50))
+    assert(not qt.PartyStateChanged())
+  end
+  report(50)
+  g.now=g.now+10; report(50,false)
+  g.now=g.now+10; report(49,true)
+  g.now=g.now+10; report(50,true)
+  g.now=g.now+10
+  b.qt.PartyTick(); g:flush()
+  assert(not qt.PartyStateChanged(),"fresh copy of identical log changed the plan")
+  g.now=g.now+20
+  assert(qt.PartyStateChanged(),"focus expired while the full log was still fresh")
+  qt.PartyRows(b.qt.lastQuests)
+  assert(qt.PartyCanFly(25,77) and not qt.PartyStateChanged())
+  g.now=g.now+16
+  assert(qt.PartyStateChanged() and not qt.PartyCanFly(25,77),"expired confirmation still allowed a flight")
+end
+
 -- Equal rewards can imply very different completion times for the group.
 do
   local g=party(3)

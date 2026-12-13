@@ -1517,7 +1517,8 @@ local function panelTick()
   QT.CheckArrival()
   local age = GetTime() - lastRefresh
   local sharing = QuestTriageCharDB.sharePlan and IsInGroup() and not IsInRaid()
-  if age >= (sharing and 10 or 30) or (lastGuide == "loading" and QT.GuideState() ~= lastGuide) then
+  if age >= (sharing and 10 or 30) or (sharing and QT.PartyStateChanged())
+      or (lastGuide == "loading" and QT.GuideState() ~= lastGuide) then
     QT.Render()
     return
   end
