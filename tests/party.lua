@@ -324,7 +324,27 @@ local function checkLayout(size,compact)
       assert(found)
     end
     if scene==6 then assert(rows[size+2].right=="Offline" and rows[size+2].unavailable) end
-    if scene==2 or scene==4 or scene==5 or scene==10 then
+    if scene==10 then
+      local function click(op)
+        for _,button in ipairs(p.env.buttons) do
+          if button:IsShown() and button.kind=="party" and button.data.op==op then
+            button:OnClick("LeftButton")
+            assert(p.qt.lastSpecs[1]==original and not p.qt.partyPriority and not p.qt.catchTarget)
+            return p.qt.PartyRows()
+          end
+        end
+        error("missing catch-up practice button "..op)
+      end
+      assert(rows[3].right=="Not listed" and rows[size+3].text=="First finish Scout the Trail")
+      assert(rows[size+4].text=="Start catch-up")
+      assert(click("practiceChain")[size+3].text=="Hand in Scout the Trail")
+      assert(click("practiceCancel")[size+4].text=="Start catch-up")
+      click("practiceChain")
+      local result=click("practice")
+      assert(result[size+3].text=="Back in sync" and result[3].right=="12/14")
+      assert(not p.qt.lastQuests[2].isComplete and g.sent==0)
+    end
+    if scene==2 or scene==4 or scene==5 then
       local practice=rows[#rows-2]
       assert(practice.data.op=="practice")
       p.qt.PartyClick(practice.data)

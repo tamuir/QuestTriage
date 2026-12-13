@@ -607,8 +607,12 @@ function QT.PartyRows(quests,plan,heroID)
     elseif not d then rows[#rows+1]={style="zone",text=q.title} end
     me=QT.PartyProgress(q)
     if waiting and not d then readiness(rows[1],q,me,members) end
-    rows[#rows+1]=memberRow(L["You"],me)
-    if me.ready then ready=1 else needed=1 end
+    if d and d.scene==10 and not d.resolved then
+      rows[#rows+1]=memberRow(L["You"],nil,nil,L["Not listed"])
+    else
+      rows[#rows+1]=memberRow(L["You"],me)
+      if me.ready then ready=1 else needed=1 end
+    end
   end
   for _,m in ipairs(members) do
     local p=q and m.online and m.active and not m.stale and QT.PeerProgress(m,id)
@@ -632,7 +636,7 @@ function QT.PartyRows(quests,plan,heroID)
     rows[2].right=L["%d/%d ready"]:format(ready,#members+1)
     -- In the help and sharing scenarios, the action already names the
     -- task. Keep the scenario on hover and show its outcome after practice.
-    if d.resolved or (d.scene~=2 and d.scene~=4) then
+    if d.resolved or (d.scene~=2 and d.scene~=4 and d.scene~=10) then
       rows[#rows+1]={style="zone",text=d.resolved or scenes[d.scene]}
     end
     if d.scene==2 and needed>0 then needsRow(rows,q,me,members,needed,d) end
@@ -664,7 +668,16 @@ function QT.PartyRows(quests,plan,heroID)
       for i,m in ipairs(members) do m.inn,m.wait=1,i==#members and 134 or 0 end
       hearthRows(rows,members,1,0,"Goldshire")
     elseif d.scene==10 and not d.resolved then
-      action(rows,L["Catch up · %s"]:format(d.title),"practice",L["Back in sync"],{L["First finish %s"]:format(d.title)})
+      local step=L["Scout the Trail"]
+      local tip={d.title,L["Practice only. Your real route stays unchanged."]}
+      local hint=d.practiceChain and L["Hand in %s"] or L["First finish %s"]
+      rows[#rows+1]={style="note",text=hint:format(step)}
+      if d.practiceChain then
+        action(rows,L["Practice hand-in"],"practice",L["Back in sync"],tip)
+        action(rows,L["Stop catch-up"],"practiceCancel",nil,tip)
+      else
+        action(rows,L["Start catch-up"],"practiceChain",nil,tip)
+      end
     end
     if d.scene==11 then
       action(rows,d.resolved and L["Resume automatic route"] or L["Prioritize this quest"],"practicePriority",nil,
@@ -701,6 +714,8 @@ function QT.PartyClick(data)
     if op=="fold" then
       local key=QuestTriageDB.opts.compact and "compactFolded" or "folded"
       QT.partyDemo[key]=not QT.partyDemo[key]
+    elseif (op=="practiceChain" or op=="practiceCancel") and QT.partyDemo.scene==10 then
+      QT.partyDemo.practiceChain=op=="practiceChain"
     elseif op=="practicePriority" and QT.partyDemo.scene==11 then
       if QT.partyDemo.resolved then QT.partyDemo.resolved=nil
       else QT.partyDemo.resolved=L["Priority active"] end
@@ -711,7 +726,7 @@ function QT.PartyClick(data)
       elseif op=="cycle" or op=="next" then QT.partyDemo.cycle=true end
     else
       QT.partyDemo[QuestTriageDB.opts.compact and "compactFolded" or "folded"]=false
-      QT.partyDemo.resolved,QT.partyDemo.detailID=nil,nil
+      QT.partyDemo.resolved,QT.partyDemo.detailID,QT.partyDemo.practiceChain=nil,nil,nil
       QT.partyDemo.scene=QT.partyDemo.scene%#scenes+1
     end
     QT.RefreshPartyRows()
