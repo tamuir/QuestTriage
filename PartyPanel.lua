@@ -277,6 +277,12 @@ local function readiness(header,quest,me,members,compact)
   if complete then
     header.readyID,header.allReady=id,ready==#members+1
     header.right=L["%d/%d ready"]:format(ready,#members+1)
+    if header.allReady and header.folded and not QT.partyDemo then
+      local name=QT.PartyMode()~="independent" and quest.loc and quest.loc.name
+      tip[#tip+1]=header.text
+      header.text=name and L["Hand in together · %s"]:format(name) or L["Everyone is ready."]
+      header.tone="mint"
+    end
   elseif compact and issue then
     tip[#tip+1]=header.text
     if missing then tip[#tip+1]=L["Missing quest"] end
@@ -565,14 +571,24 @@ local function partyFocus(plan,heroID)
   return heroID or (plan and plan.jobs and plan.jobs[1] and plan.jobs[1].id)
 end
 
--- Keep the compact view to one status and at most one action. A hand-in
--- wait already has its own escape button. Meeting pins stay opt-in.
+-- When separated with no unambiguous landmark, let the player inspect a
+-- different shared leader quest without changing either player's route.
+local function leaderDetour(members)
+  if QT.PartyMode()=="independent" then return end
+  for _,m in ipairs(members or {}) do
+    if m.leader and m.near==false and m.id and m.log and m.log[m.id] and not QuestTriageCharDB.hidden[m.id] then
+      return m.id
+    end
+  end
+end
+
 local function compactStatus(rows,quests,members,focus,waiting,meeting,mode)
   local id=not waiting and meeting and meeting.id or focus
-  local byID
+  local byID,detour
   if not waiting and not meeting and mode~="independent" then
+    detour=leaderDetour(members)
     for _,m in ipairs(members) do
-      if m.leader and m.active and m.id and m.id~=0 and QT.RouteQuests[m.id] then byID={}; break end
+      if m.leader and m.active and m.id and m.id~=0 and (detour or QT.RouteQuests[m.id]) then byID={}; break end
     end
   end
   for _,q in ipairs(quests or {}) do
@@ -585,6 +601,9 @@ local function compactStatus(rows,quests,members,focus,waiting,meeting,mode)
   if waiting or mode=="independent" then return end
   if meeting then
     meetingRow(rows,meeting,members)
+  elseif detour and detour~=focus and byID and byID[detour] and not byID[detour].isFailed then
+    local label=L["Leader · %s"]:format(byID[detour].title)
+    action(rows,label,"detour",detour,{label,L["Out of range"],L["Click to review this quest without changing your route."]})
   elseif byID then
     catchUp(rows,members,byID)
   end
@@ -621,7 +640,7 @@ function QT.PartyRows(quests,plan,heroID)
     -- Both layouts start with one status and at most one action. Only the
     -- player opens the roster, so progress updates cannot move the panel.
     local compact=QuestTriageDB.opts.compact
-    local closed=compact and compactFolded~=false or not compact and folded~=false
+    local closed=(compact and compactFolded~=false) or (not compact and folded~=false)
     local pin=meetingPin()
     local inspecting=mode=="together" and not closed and selected
     local chosen=inspecting or (pin and pin.chosenID)
@@ -858,6 +877,18 @@ function QT.PartyClick(data)
     if op=="resume" then QT.SetPartyPriority(nil)
     elseif not QT.SetPartyPriority(id,data.step) then QT.RefreshPartyRows(); return end
     selected,page,returnPage=nil,nil,nil
+  elseif op=="detour" then
+    if id==leaderDetour(QT.PartyMembers()) then
+      for _,q in ipairs(QT.lastQuests or {}) do
+        if q.questID==id and not q.isFailed then
+          if QuestTriageDB.opts.compact then compactFolded=false else folded=false end
+          page,selected=nil,id
+          break
+        end
+      end
+    end
+    QT.RefreshPartyRows()
+    return
   elseif op=="meet" then return pinMeeting(id)
   elseif op=="unmeet" then
     if id and meetingPin()==id then QT.ClearWaypoint() end

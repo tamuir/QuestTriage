@@ -1192,6 +1192,71 @@ do
   assert(not plan(false).partyHint)
 end
 
+-- The roster stays folded across detours. An ambiguous camp should lead
+-- to a review, never an invented pin or an automatic priority change.
+for _,compact in ipairs({false,true}) do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt,env=b.qt,b.env
+  env.QuestTriageDB.opts.compact=compact
+  local log={{questID=101,title="Here"},{questID=102,title="Grove"}}
+  qt.lastQuests=log
+  qt.RouteQuests[102]={title="Grove",camps={{1429,50,55,"North"},{1429,40,40,"South"}}}
+  a.qt.lastQuests=log
+  a.qt.PartyTick(); a:report(102,2); g:flush()
+  a.far=true
+  local sent=g.sent
+  local function draw() return qt.PartyRows(log,nil,101) end
+  local rows=draw()
+  assert(#rows==2 and rows[1].folded and rows[2].text=="Leader · Grove")
+  local review=rows[2].data
+  qt.Render=function() error("review restarted planning") end
+  qt.SetWaypoint=function() error("review created a pin") end
+  a.far=false
+  qt.PartyClick(review)
+  assert(#draw()==1 and draw()[1].folded)
+  a.far=true
+  qt.PartyClick(draw()[2].data)
+  rows=draw()
+  assert(not rows[1].folded and rows[2].text:find("Grove") and not qt.partyPriority)
+  qt.PartyClick(rows[1].data)
+  b.db.partyMode="independent"
+  assert(#draw()==1)
+  b.db.partyMode="together"
+  g.now=g.now+31
+  assert(#draw()==1 and g.sent==sent,"expired detour or unexpected traffic")
+end
+
+-- Only a transition observed from incomplete to ready earns a recap entry.
+-- The same display may be refreshed or disappear and return many times.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt=a.qt
+  a.env.QuestTriageFrame:Show()
+  qt.lastSpecs={{style="hero",text="Hand in",planned=true,questID=101}}
+  qt.lastQuests={{questID=101,title="Hunt",isComplete=true,loc={name="Deputy"}}}
+  local function show(ready)
+    g.now=g.now+4
+    b.qt.lastQuests={{questID=101,isComplete=ready}}
+    b.qt.PartyLogChanged(); b.qt.PartyTick(); g:flush()
+    qt.activePlan={jobs={{id=101}},steps={{questID=101,icon="turnin",text="Hand in Hunt"}}}
+    qt.UpdatePartyPlan(qt.activePlan,qt.lastQuests,qt.ReadTravel(at(0)))
+    qt.RefreshPartyRows()
+  end
+  show(true)
+  assert(not qt.PartyRecap(),"counted initial state")
+  show(false); show(true)
+  assert(qt.lastSpecs[2].text=="Hand in together · Deputy" and not qt.lastSpecs[1].partyHint)
+  assert(qt.PartyRecap()=="Quests ready together · 1")
+  qt.RefreshPartyRows()
+  g:roster(); show(false); show(true)
+  qt.NotePartyHandIn(101,120)
+  assert(qt.PartyRecap():find("120 quest XP") and qt.PartyRecap():find("Quests ready together · 1"))
+end
+
 -- The visible panel must respond to range, connectivity and expiry even
 -- when no quest, roster or chat event arrives between panel ticks.
 do

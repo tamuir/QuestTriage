@@ -1108,6 +1108,7 @@ local function feedback(hero,header,demo)
   local ready=header and header.allReady
   if id and id==lastPartyQuest and demo==lastDemo and lastReady==false and ready then
     signal(INK.mint)
+    if not demo then QT.NotePartyReady(id) end
   elseif task and task==lastTask and progress and lastProgress and progress>lastProgress then
     signal(INK.gold)
   end
@@ -1121,6 +1122,7 @@ local function insertPartyRows(specs,quests,plan)
   feedback(hero,partyRows and partyRows[1],d)
   if hero and hero.style=="hero" then
     hero.partyHint=partyRows and not d and hero.planned and plan and plan.partyHint or nil
+    if hero.partyHint==L["Everyone is ready."] and partyRows[1].allReady then hero.partyHint=nil end
     if partyRows and d and d.live and d.hint and d.id==hero.questID then
       hero.partyHint=L["Preview · %s"]:format(d.hint)
       for i,row in ipairs(partyRows) do

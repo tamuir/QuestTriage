@@ -447,7 +447,13 @@ end
 
 -- Only count this player's observed hand-ins while another participant's
 -- report is fresh. The recap never leaves memory or enters party messages.
-local session={done=0,xp=0,shared=0}
+local session={done=0,xp=0,shared=0,ready=0,seen={}}
+-- Count transitions observed on the tracker, once per quest per session.
+function QT.NotePartyReady(id)
+  if not id or QT.partyDemo or not sharing() or session.seen[id] or QuestTriageCharDB.hidden[id] then return end
+  session.seen[id]=true
+  session.ready=session.ready+1
+end
 function QT.NotePartyHandIn(id,xp)
   if not QuestTriageCharDB.sharePlan or QT.partyDemo or issecretvalue(id) or not id then return end
   if QT.partyPriority and QT.partyPriority.id==id then QT.partyPriority=nil end
@@ -465,10 +471,16 @@ function QT.NotePartyHandIn(id,xp)
 end
 
 function QT.PartyRecap()
+  local summary
   if session.done>0 then
-    return L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"]:format(
+    summary=L["While synced · %d hand-ins · %s quest XP · %d also in a teammate's log"]:format(
       session.done,QT.Commas(session.xp),session.shared)
   end
+  if session.ready>0 then
+    local ready=L["Quests ready together · %d"]:format(session.ready)
+    return summary and (summary.."\n"..ready) or ready
+  end
+  return summary
 end
 
 function QT.PartyTravel()
