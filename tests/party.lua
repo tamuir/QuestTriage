@@ -1048,6 +1048,56 @@ for _,compact in ipairs({true,false}) do
   assert(offers==1 and not reminder())
 end
 
+-- Accepting several quests in one dialog should preserve earlier share
+-- opportunities. Offer each once and never redirect an old click.
+do
+  local g=party(2)
+  local a,b=unpack(g.members)
+  g:roster(); a:answer(true); b:answer(true); g:flush()
+  local qt,env=a.qt,a.env
+  local shares={}
+  env.QuestUtil={ShareQuest=function(id) shares[#shares+1]=id end}
+  env.C_QuestLog.GetLogIndexForQuestID=function() return 1 end
+  env.C_QuestLog.IsPushableQuest=function(id) return id~=502 end
+  local function send(log)
+    b.qt.lastQuests=log
+    b.qt.PartyLogChanged(); b.qt.PartyTick(); g:flush()
+  end
+  send({})
+  qt.lastQuests={{questID=503,title="Three"},{questID=502,title="Two"},{questID=501,title="One"}}
+  local function prompt()
+    local rows=qt.PartyRows(qt.lastQuests)
+    assert(#rows<=2)
+    return rows[2] and rows[2].data
+  end
+  qt.NotePartyPickup(501)
+  qt.NotePartyPickup(502)
+  qt.NotePartyPickup(503)
+  local first=prompt()
+  assert(first.value==501,"another pickup displaced an earlier share")
+  qt.PartyClick(first)
+  local second=prompt()
+  assert(second.value==503 and #shares==1 and shares[1]==501)
+  qt.PartyClick(first)
+  qt.PartyClick(second)
+  qt.PartyClick({op="share",value=503})
+  assert(#shares==1,"double click shared the next quest")
+  g.now=g.now+2
+  qt.PartyClick(second)
+  assert(#shares==2 and shares[2]==503 and not prompt())
+  qt.NotePartyPickup(501)
+  local old=prompt()
+  g.now=g.now+4; qt.NotePartyPickup(503)
+  send({{questID=501}})
+  assert(prompt().value==503)
+  qt.PartyClick(old)
+  assert(#shares==2,"stale button shared a different quest")
+  g.now=g.now+41
+  assert(prompt().value==503,"newer pickup expired early")
+  g.now=g.now+4
+  assert(not prompt())
+end
+
 -- Explain local pickup blockers without asking a teammate for quest text
 -- or treating a missing log entry as proof of eligibility.
 do

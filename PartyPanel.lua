@@ -3,9 +3,9 @@ local _,QT=...
 local L=QT.L
 local folded,selected,page,compactFolded,returnPage
 local details={}
-local recentPickup,giver
+local recentPickups,pickupOrder,nextOfferAt,giver={},0,0,nil
 function QT.ResetPartyView()
-  recentPickup,giver=nil,nil
+  recentPickups,pickupOrder,nextOfferAt,giver={},0,0,nil
   folded,selected,page,compactFolded,returnPage=nil,nil,nil,nil,nil
   details={}
 end
@@ -127,36 +127,45 @@ local function action(rows,text,op,data,tip)
   rows[#rows+1]={style="party",text=text,kind="party",data={op=op,value=data},tip=tip}
 end
 
--- After a pickup, offer a single manual share before the group moves on.
--- The observed absence is a hint. Only the client can authorize the share.
+-- Keep short-lived reminders in acceptance order, even if the log is
+-- sorted differently. Remove expired entries while the panel is hidden too.
+local function expirePickups()
+  local now=GetTime()
+  for id,offer in pairs(recentPickups) do
+    if now>=offer.expires then recentPickups[id]=nil end
+  end
+end
 function QT.NotePartyPickup(id)
   if issecretvalue(id) or not id then return end
   if giver then giver.offered[id]=nil end
   if not QT.HasPartyPeer() or QT.partyDemo or QT.PartyMode()=="independent" then return end
-  recentPickup={id=id,expires=GetTime()+45}
+  expirePickups()
+  pickupOrder=pickupOrder+1
+  recentPickups[id]={order=pickupOrder,expires=GetTime()+45}
 end
 
 local function pickupReminder(quests,members)
-  if not recentPickup then return end
-  if GetTime()>=recentPickup.expires then recentPickup=nil; return end
-  if QT.PartyMode()=="independent" or not members then return end
-  local id=recentPickup.id
+  if not next(recentPickups) or QT.PartyMode()=="independent" or not members then return end
+  expirePickups()
+  local chosen,count,order
   for _,q in ipairs(quests or {}) do
-    if q.questID==id and not q.isComplete and not q.isFailed and not q.deferred and canShare(id) then
+    local id=q.questID
+    local offer=recentPickups[id]
+    if offer and (not order or offer.order<order) and not q.isComplete and not q.isFailed and not q.deferred and canShare(id) then
       local missing=0
       for _,m in ipairs(members) do
         if m.near and m.log and not m.log[id] and not peerNote(m,id,q.level) then missing=missing+1 end
       end
-      if missing>0 then return q,missing end
-      return
+      if missing>0 then chosen,count,order=q,missing,offer.order end
     end
   end
+  return chosen,count
 end
 
 local function offerShare(rows,q,count)
   action(rows,L["Share · %s"]:format(q.title),"share",q.questID,
     {q.title,missingNotice(count),L["Share with party"]})
-  rows[#rows].data.offer=recentPickup
+  rows[#rows].data.offer=recentPickups[q.questID]
 end
 
 -- Reuse the status line and show at most three objectives at a time.
@@ -1014,23 +1023,23 @@ function QT.PartyClick(data)
   elseif op=="cycle" then selected=id
   elseif op=="reset" then selected=nil
   elseif op=="share" then
-    -- The displayed action can outlive a report or a roster change.
+    -- The next action may reuse this button within a double click.
+    if GetTime()<nextOfferAt then return end
+    local allowed=false
     if data.offer then
-      if data.offer==recentPickup and id==recentPickup.id and pickupReminder(QT.lastQuests,QT.PartyMembers()) then
-        recentPickup=nil
-        QuestUtil.ShareQuest(id)
+      if data.offer==recentPickups[id] then
+        local q=pickupReminder(QT.lastQuests,QT.PartyMembers())
+        allowed=q and q.questID==id
       end
-      QT.RefreshPartyRows()
-      return
-    end
-    if canShare(id) then
+    elseif canShare(id) then
       for _,m in ipairs(QT.PartyMembers() or {}) do
-        if m.log and not m.log[id] then
-          if recentPickup and recentPickup.id==id then recentPickup=nil end
-          QuestUtil.ShareQuest(id)
-          return
-        end
+        if m.log and not m.log[id] then allowed=true; break end
       end
+    end
+    if allowed then
+      recentPickups[id]=nil
+      nextOfferAt=GetTime()+1
+      QuestUtil.ShareQuest(id)
     end
     QT.RefreshPartyRows()
     return
