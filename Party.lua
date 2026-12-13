@@ -28,7 +28,7 @@ local function refresh()
   if QT.RequestPartyRefresh then QT.RequestPartyRefresh() end
 end
 function QT.ResetPartyPlan()
-  QT.partyChoices,QT.partyPriority=nil,nil
+  QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
   peers, heard, lastSent, skipped = {}, {}, -10, nil
   lastRepair,retrySync,retryJoinAt=nil,false,nil
   QT.ResetPartyView()
@@ -113,7 +113,7 @@ function QT.PartyRosterChanged()
   for key in pairs(replies) do if not members[key] then replies[key]=nil end end
   for key in pairs(withdrawn) do if not members[key] then withdrawn[key]=nil end end
   if not next(members) then
-    QT.partyChoices,QT.partyPriority=nil,nil
+    QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
     retrySync,retryJoinAt=false,nil
     lastHello,lastSent,leavePending,skipped=-5,-10,nil,nil
     reportedFocus,reportedAt,withdrawPending=nil,nil,nil
@@ -407,17 +407,19 @@ end
 -- if the button was drawn before a withdrawal or a mode change.
 function QT.PartyChoice(id,members)
   local choice=QT.partyChoices and QT.partyChoices[id]
-  if not choice or QT.partyDemo or QT.PartyMode()~="together" or QuestTriageDB.opts.style~="power"
+  if not id or QT.partyDemo or QT.PartyMode()~="together" or QuestTriageDB.opts.style~="power"
       or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return end
   for _,m in ipairs(members or {}) do
-    if m.log and m.log[id] then return choice end
+    if m.log and m.log[id] then return choice or QT.PartyPrerequisite(id) end
   end
 end
 
 function QT.SetPartyPriority(id)
   if not id then QT.partyPriority=nil; return true end
   local choice=QT.PartyChoice(id,QT.PartyMembers())
-  if not choice or (choice.pickup and QT.PartyPickupBlocker(id)) then return false end
+  if not choice then return false end
+  local step=choice.step or choice
+  if step.pickup and QT.PartyPickupBlocker(step.id) then return false end
   QT.partyPriority=choice
   QT.catchTarget,QT.catchUp=nil,nil
   return true
@@ -691,7 +693,7 @@ end
 -- The background ticker still reports objectives when the planner is closed.
 -- Coalesce rapid toggles and defer the withdrawal through combat or chat locks.
 function QT.RetirePartyPlan()
-  QT.partyChoices,QT.partyPriority=nil,nil
+  QT.partyChoices,QT.partyPriority,QT.partySteps=nil,nil,nil
   QT.catchTarget,QT.catchUp=nil,nil
   if not reportedAt then return end
   reportedFocus,reportedAt,withdrawPending=nil,nil,reportedFocus
@@ -743,9 +745,11 @@ local function progressFor(quests,id)
 end
 
 function QT.UpdatePartyPlan(plan,quests,travel)
-  QT.catchUp,QT.partyChoices=nil,nil
+  QT.catchUp,QT.partyChoices,QT.partySteps=nil,nil,nil
   if not sharing() then return end
-  if QT.PartyMode()=="together" then QT.partyChoices=travel.partyChoices end
+  if QT.PartyMode()=="together" then
+    QT.partyChoices,QT.partySteps=travel.partyChoices,travel.partySteps
+  end
   QT.partyPriority=plan and QT.partyChoices and QT.partyChoices[plan.partyPriority] or nil
   if travel.catchUp and travel.catchUp.target==QT.PartyFocus() then QT.catchUp=travel.catchUp end
   if not (plan and plan.catchingUp and QT.catchUp) then QT.catchTarget=nil end

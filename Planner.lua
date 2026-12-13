@@ -259,9 +259,13 @@ end
 -- Only offer a manual party route for trips that the ordinary search
 -- could actually reach. Keep labels and estimates, never the travel graph.
 local function recordPartyChoice(travel,job,trip)
-  travel.partyChoices=travel.partyChoices or {}
-  travel.partyChoices[job.id]={id=job.id,title=job.title,pickup=job.steps[1].icon=="pickup",
+  local option={id=job.id,title=job.title,pickup=job.steps[1].icon=="pickup",
     seconds=trip.seconds,xp=job.xp}
+  if travel.partySteps then travel.partySteps[job.id]=option end
+  if job.partyListed then
+    travel.partyChoices=travel.partyChoices or {}
+    travel.partyChoices[job.id]=option
+  end
 end
 
 -- Near a ding the finish line is the missing XP. Count rewards only at the hand-in.
@@ -292,7 +296,7 @@ function QT.PlanToLevel(jobs, origin, travel, gap, committed, search)
   for _,job in ipairs(jobs) do
     local p=single(job,origin)
     if p and job.xp>0 then
-      if job.partyListed then recordPartyChoice(travel,job,p) end
+      if job.partyListed or travel.partySteps then recordPartyChoice(travel,job,p) end
       ranked[#ranked+1]=p
       available[job.id]=true
       total=total+job.xp
@@ -387,7 +391,7 @@ function QT.PlanTrips(jobs, origin, travel, keep, search)
   for _, job in ipairs(jobs) do
     local plan = assess({job}, origin, search, keep)
     if plan then
-      if job.partyListed then recordPartyChoice(travel,job,plan) end
+      if job.partyListed or travel.partySteps then recordPartyChoice(travel,job,plan) end
       table.insert(ranked, plan)
     end
   end
@@ -713,30 +717,29 @@ function QT.PreviewBand(level)
   return table.concat(lines,"\n")
 end
 
--- Find the next eligible step towards the leader's quest. A chain is a hint,
--- never a license to bypass the regular pickup, quest-log and character filters.
-function QT.CatchUpJob(target,jobs,origin,level,race,faction,done)
-  if not target or not QT.RouteQuests[target] or done(target) then return end
-  local available,visited={},{}
-  for _,job in ipairs(jobs) do available[job.id]=job end
-  local best,distance
+-- Both the overview and the planner walk the same bounded prerequisite
+-- graph. Only a job already eligible for this character can be selected.
+local function nextPrerequisite(target,available,level,race,faction,done,cost,preferred)
+  if not target or not QT.RouteQuests[target] then return end
+  local visited,db={},QuestTriageCharDB
+  local best,lowest
   local remaining=48
   local function visit(id,depth)
-    if remaining<=0 or depth>12 or visited[id] or done(id) then return end
+    if remaining<=0 or depth>12 or visited[id] or db.hidden[id] or db.deferred[id] or done(id) then return end
     remaining=remaining-1
     visited[id]=true
     local job=available[id]
     if job then
-      local yards=QT.LegDistance(origin,job.steps[1].loc)
-      if yards<math.huge and (not best or yards<distance or yards==distance and id<best.id) then
-        best,distance=job,yards
+      local value=cost(job)
+      if value and value<huge and (not best or id==preferred or
+          (best.id~=preferred and (value<lowest or value==lowest and id<best.id))) then
+        best,lowest=job,value
       end
       return
     end
     local q=QT.RouteQuests[id]
-    if not q or not matchesCharacter(q,race,faction) or q.min>level or q.level>level+2
-        or q.level<level-5 or (q.closedBy and done(q.closedBy))
-        or QuestTriageCharDB.hidden[id] or QuestTriageCharDB.deferred[id] then return end
+    if not q or not q.level or not q.min or not q.faction or not q.races or not matchesCharacter(q,race,faction)
+        or q.min>level or q.level>level+2 or q.level<level-5 or (q.closedBy and done(q.closedBy)) then return end
     for _,req in ipairs(q.all or {}) do visit(req,depth+1) end
     if q.any then
       for _,req in ipairs(q.any) do if done(req) then return end end
@@ -745,6 +748,70 @@ function QT.CatchUpJob(target,jobs,origin,level,race,faction,done)
   end
   visit(target,0)
   return best
+end
+
+function QT.CatchUpJob(target,jobs,origin,level,race,faction,done,search,preferred)
+  if not target or not QT.RouteQuests[target] then return end
+  local available={}
+  for _,job in ipairs(jobs) do available[job.id]=job end
+  return nextPrerequisite(target,available,level,race,faction,done,function(job)
+    if not search then return QT.LegDistance(origin,job.steps[1].loc) end
+    local trip=assess({job},origin,search)
+    return trip and trip.seconds
+  end,preferred)
+end
+
+local function chainChoice(id,step)
+  return {id=id,title=QT.RouteQuests[id].title,pickup=true,step=step}
+end
+
+-- Browsing the four visible quests reuses completed route estimates.
+-- It never launches another search or saves the travel graph.
+function QT.PartyPrerequisite(id)
+  local steps=QT.partySteps
+  local api=C_QuestLog
+  if not steps or steps[id] or not QT.RouteQuests[id] or not api.IsQuestFlaggedCompleted or InCombatLockdown() then return end
+  local held=api.GetLogIndexForQuestID and api.GetLogIndexForQuestID(id)
+  if issecretvalue(held) or held then return end
+  local unknown=false
+  local function done(req)
+    local flag=api.IsQuestFlaggedCompleted(req)
+    if issecretvalue(flag) then unknown=true; return true end
+    return flag
+  end
+  local step=nextPrerequisite(id,steps,steps.level,steps.race,steps.faction,done,
+    function(item) return item.seconds end)
+  if step and not unknown then return chainChoice(id,step) end
+end
+
+local function hasMissingChain(peers,held)
+  for _,m in ipairs(peers) do
+    if m.log then
+      for id in pairs(m.log) do
+        local q=QT.RouteQuests[id]
+        if q and not held[id] and ((q.all and q.all[1]) or (q.any and q.any[1])) then return true end
+      end
+    end
+  end
+end
+
+local function continueChain(choice,peers,held,jobs,origin,travel,done)
+  local steps,prior=travel.partySteps,choice.step
+  if not steps or not prior or held[choice.id] then return end
+  if not prior.pickup and not held[prior.id] and not done(prior.id) then return end
+  local shared=false
+  for _,m in ipairs(peers) do if m.log and m.log[choice.id] then shared=true; break end end
+  if not shared then return end
+  local search=network(travel)
+  local job=QT.CatchUpJob(choice.id,jobs,origin,steps.level,steps.race,steps.faction,done,search,prior.id)
+  if not job or job.id==choice.id then return nil,search end
+  local route=QT.PlanTrips({job},origin,travel,QuestTriageCharDB.committed,search)
+  if route then
+    travel.partyChoices=travel.partyChoices or {}
+    travel.partyChoices[choice.id]=chainChoice(choice.id,steps[job.id])
+    route.partyPriority=choice.id
+  end
+  return route,search
 end
 
 -- One estimate per candidate, outside the repeated trip search. Nearby peers
@@ -794,7 +861,7 @@ end
 -- Compare currently eligible offers and accepted quests using the character's observed state.
 function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if not origin or player.level >= 60 then return end
-  travel.partyChoices=nil
+  travel.partyChoices,travel.partySteps,travel.catchUp=nil,nil,nil
   local db = QuestTriageCharDB
   local _, _, race = UnitRace("player")
   local faction = UnitFactionGroup("player") == "Horde" and "H" or "A"
@@ -901,10 +968,12 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
     end
   end
   local mode=QT.PartyMode()
+  local search
   if not goalOnly and mode=="together" and db.sharePlan then
     local peers=QT.PartyMembers()
     if peers then
       local choice=QT.partyPriority
+      if hasMissingChain(peers,held) then travel.partySteps={level=player.level,race=race,faction=faction} end
       for _,job in ipairs(jobs) do
         groupWork(job,held[job.id],peers)
         if db.hidden[job.id] or db.deferred[job.id] then job.partyListed=nil end
@@ -916,6 +985,11 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
           if route then route.partyPriority=job.id; return route end
         end
       end
+      if choice and choice.step then
+        local route
+        route,search=continueChain(choice,peers,held,jobs,origin,travel,done)
+        if route then return route end
+      end
     end
   end
   local focus = not goalOnly and mode~="independent" and db.sharePlan and QT.PartyFocus()
@@ -924,11 +998,12 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
     for _,job in ipairs(jobs) do if job.id==focus then direct=job; break end end
     if direct and mode=="leader" then return QT.PlanTrips({direct},origin,travel,db.committed) end
     if not held[focus] then
-      local nextJob=direct or QT.CatchUpJob(focus,jobs,origin,player.level,race,faction,done)
+      if not direct and QT.RouteQuests[focus] then search=search or network(travel) end
+      local nextJob=direct or QT.CatchUpJob(focus,jobs,origin,player.level,race,faction,done,search)
       if nextJob then
         travel.catchUp={target=focus,id=nextJob.id,title=nextJob.title}
         if QT.catchTarget==focus then
-          local route=QT.PlanTrips({nextJob},origin,travel,db.committed)
+          local route=QT.PlanTrips({nextJob},origin,travel,db.committed,search)
           if route then route.catchingUp=true; return route end
         end
       end
@@ -939,7 +1014,7 @@ function QT.BuildPowerPlan(player, buckets, offers, origin, travel, goalOnly)
   if #jobs==0 or (goalOnly and not tryGoal) then return end
   -- One graph per refresh, shared by all searches. Leg caches distinguish
   -- remaining fares and spent cooldowns, and never enter the returned plan.
-  local search=network(travel)
+  search=search or network(travel)
   if tryGoal then
     if travel.checkpoint then travel.checkpoint("goal") end
     local goal=QT.PlanToLevel(jobs,origin,travel,gap,db.committed,search)

@@ -1497,6 +1497,72 @@ for size=2,5 do
   assert(not qt.SetPartyPriority(110),"full log offered a pickup")
 end
 
+-- A non-leader is two quests ahead. Reuse priced singles for inspection,
+-- then follow the chosen prerequisite through to the shared quest.
+do
+  local g=party(3)
+  local leader,a,b=unpack(g.members)
+  g:roster()
+  for _,p in ipairs(g.members) do p:answer(true) end
+  g:flush()
+  local qt,api=a.qt,a.env.C_QuestLog
+  local me={level=16,xp=980,xpMax=1000}
+  local finished={}
+  api.IsQuestFlaggedCompleted=function(id) return finished[id] or false end
+  api.GetLogIndexForQuestID=noop
+  api.GetQuestTagInfo=noop
+  a.env.UnitLevel=function() return me.level end
+  qt.RouteQuests[210]={title="The Pass",level=16,min=12,races=0,faction="H",all={209},
+    giver={1,1,1,"Guide"},finish={1,3,1,"Guard"},camps={},xp=150}
+  qt.RouteQuests[209]={title="The Key",level=16,min=12,races=0,faction="H",any={201,202,203},
+    giver={1,1,1,"Smith"},finish={1,2,1,"Guide"},camps={},xp=120}
+  qt.MapLocation=function(_,x) return at(10000*x) end
+  qt.QuestFinisher=function() return at(1600) end
+  local log={
+    {questID=200,title="Local",xp=500,isComplete=true,loc=at(5)},
+    {questID=201,title="Slow",level=16,xp=90,loc=at(8),secondsLeft=250},
+    {questID=202,title="Fast",xp=80,isComplete=true,loc=at(175)},
+    {questID=203,title="Unreachable",xp=200,isComplete=true,loc={inst=2,wx=1,wy=0}},
+  }
+  local offers={}
+  local function plan()
+    local travel=qt.ReadTravel(at(0))
+    local route=qt.BuildPowerPlan(me,qt.Triage(log,me),offers,at(0),travel)
+    qt.UpdatePartyPlan(route,log,travel)
+    return route
+  end
+  local function review() return qt.PartyChoice(210,qt.PartyMembers()) end
+  b.qt.lastQuests={{questID=210,isComplete=true}}
+  b.qt.PartyTick(); g:flush()
+  assert(plan().jobs[1].id==200)
+  local sent=g.sent
+  local choice=review()
+  assert(choice and choice.step and choice.step.id==202,"choose the fastest reachable prerequisite")
+  assert(choice.step.xp==80 and choice.step.seconds<60 and not qt.partyPriority)
+  a.db.hidden[202]=true
+  assert(review().step.id==201)
+  a.db.deferred[201]=true
+  assert(not review(),"do not route to an unreachable, hidden or deferred step")
+  a.db.hidden[202],a.db.deferred[201]=nil,nil
+  assert(qt.SetPartyPriority(210))
+  local route=plan()
+  assert(route.partyPriority==210 and route.jobs[1].id==202 and route.xp==80)
+  assert(qt.partyPriority.step.id==202 and g.sent==sent)
+  finished[202]=true
+  table.remove(log,3)
+  qt.NotePartyHandIn(202,80)
+  offers={{questID=209}}
+  route=plan()
+  assert(route.steps[1].key=="pickq:209" and qt.partyPriority.step.id==209)
+  finished[209]=true
+  offers={{questID=210}}
+  route=plan()
+  assert(route.steps[1].key=="pickq:210" and not qt.partyPriority.step)
+  finished[210]=true
+  offers={}
+  assert(plan().jobs[1].id==200 and not qt.partyPriority)
+end
+
 -- The sender continues its sequence across /reload, including rollover.
 do
   local g=party(2)
