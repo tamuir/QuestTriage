@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- **Level together** now scales each quest's ranking bonus by nearby teammates' progress and levels. Ready hand-ins still count. The planner reads levels locally and sends no extra messages.
+- Hover the Next card for group time and personal XP in mixed-level parties. Party tooltips highlight difficult quests and prerequisites still in a teammate's log. Try `/questtriage party demo 3 12` to simulate a level-up.
 - In **Level together**, choose a shared quest in **Party quests** to pin a meeting point without a leader route. Clear it from the panel or try the controls solo with `/questtriage party demo 3 5`.
 - **Party quests** now lets you catch up with any teammate in **Level together**. Preview the next reachable prerequisite and its estimated time and XP. Quest IDs distinguish steps with matching names. Practice solo with `/questtriage party demo 3 10`.
 - Catch-up compares travel, objective work and hand-in time when choosing between prerequisites. Abandoning the active step or losing the last current report for the target ends a manual catch-up route.

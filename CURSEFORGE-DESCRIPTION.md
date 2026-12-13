@@ -95,7 +95,7 @@ The panel opens on login. Everything is in the Next card and the lists; hover an
 | `/qt route 21` | Preview up to three trips for that level from your current position |
 | `/questtriage party on` or `/questtriage party off` | Enable or stop sharing for this character |
 | `/questtriage party demo 3` | Preview a group of 2–5 while solo and out of combat. Omit the number for two players. |
-| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–11. |
+| `/questtriage party demo 3 5` | Start a three-player preview directly at scenario 5 (regrouping). Choose a scenario from 1–12. |
 | `/questtriage party live 3` | Practice with simulated teammates while you quest solo. Choose 2–5 players. |
 | `/questtriage party quests` | Browse the consenting group's quest logs, four quests at a time |
 | `/questtriage party next` or `/questtriage party stop` | Advance or exit the preview. You can also click the panel. |
@@ -128,9 +128,15 @@ Leveling history and flight measurements stay on your computer. Quest Triage use
 
 Open **Options → AddOns → Quest Triage → Party** and enable **Plan with your party**. To try it first, click **Start preview** while solo and out of combat, then close Options. The preview simulates two teammates and leaves your sharing preference unchanged. Characters that enabled the previous, narrower sharing option need to opt in again. Use the full command `/questtriage` if another addon uses `/qt`.
 
-- **Level together** ranks Power Leveling trips using nearby participants' shared quests and remaining work. For each matching objective, the planner uses the highest count still needed by any nearby participant, including you. If you need five wolves and a teammate needs three, the estimate allows for five. If they need three boars instead, it allows for both targets. When objectives differ between logs, the planner falls back to overall progress. The group estimate assumes shared travel and your XP per character. It caps the reward boost at 75% before accounting for extra time. Hover the Next card to see the estimate. Your XP and level forecast stay personal. The separate near-level search still targets your own level. Players can see different recommendations.
+- **Level together** ranks Power Leveling trips using nearby participants' shared quests and remaining work. For each matching objective, the planner uses the highest count still needed by any nearby participant, including you. If you need five wolves and a teammate needs three, the estimate allows for five. If they need three boars instead, it allows for both targets. When objectives differ between logs, the planner falls back to overall progress. Your XP and level forecast stay personal. The separate near-level search still targets your own level. Players can see different recommendations.
 - **Follow leader** prioritizes the leader's current quest when your planner can do it. The leader needs Power Leveling visible to send a current route.
 - **Independent** shows progress while keeping your own route and travel options.
+
+**Mixed levels and quest chains.** In Level together, a shared quest can earn up to 75% more weight in the trip ranking before travel and extra work are taken into account. The bonus scales with the share of nearby teammates who have the quest and can work on it. If only one of two nearby teammates has it, the bonus is 37.5%. A teammate more than two levels below the quest still contributes to the time estimate, but only counts toward the bonus once ready to hand in or within two levels. The planner uses levels visible in your client. An unknown level leaves the usual shared quest preference in place. A current route alone can confirm a match, but only a current quest log counts as evidence of a missing quest.
+
+Hover the Next card for the group time estimate. For mixed levels, it shows your own XP because rewards can differ. Otherwise it estimates group XP using your reward for each player reporting the quest. Hover a teammate or an entry in **Party quests** to see level warnings and known prerequisites still in progress. An amber level warning is a difficulty estimate. You can still prioritize that quest manually.
+
+Try `/questtriage party demo 3 12` while solo. Click **Practice level-up** to move a simulated teammate from level 14 to 15 on a level 17 quest. Watch the ranking bonus change, then choose **Reset preview** to repeat. This leaves your real quest log and route untouched.
 
 While you work, Power Leveling highlights an objective you and nearby teammates still need. It favors the one shared by the most nearby players. This hint leaves the route and map pin alone. Try it solo on an unfinished quest with `/questtriage party live 3`.
 
@@ -172,7 +178,7 @@ Click **Meet at…** to replace your Quest Triage marker with a temporary map an
 
 Try `/questtriage party demo 3 2` to practice helping teammates. Open **Still working** for the breakdown, then click **Help a teammate** to simulate completion.
 
-The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5, 10 and 11 let you practice helping a teammate, sharing, regrouping, catching up and changing quest priority. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
+The solo demo adds a collapsible **Party preview** below the normal Next card and route. It uses objective totals from an unfinished quest when available, with simulated counts for all players. Scenarios 2, 4, 5, 10, 11 and 12 let you practice helping a teammate, sharing, regrouping, catching up, changing quest priority and handling a level gap. These actions only update the preview. Click **Exit demo** to return. It sends no messages, never shares a real quest and exits if you enter combat or join a party.
 
 **Where do I report bugs?**
 On GitHub: https://github.com/tamuir/QuestTriage/issues. Type `/qt debug`: a window opens with the details already selected. Press Ctrl+C and paste them into your report; that helps a lot.
